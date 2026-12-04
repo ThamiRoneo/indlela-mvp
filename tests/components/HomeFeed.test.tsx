@@ -129,7 +129,7 @@ describe('T-US6 / T-S7 Home Feed', () => {
     expect(toJson(tree)).toContain(messages.jobs.transportUnknown);
   });
 
-  it('T-F5-3: offline → cached jobs + "Offline - showing cached jobs" banner', async () => {
+  it('T-F5-3/T-S7-3: offline → cached jobs + "Offline - showing cached jobs" banner', async () => {
     (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: false });
     (getCachedJobs as jest.Mock).mockResolvedValue([
       { id: 'j1', title: 'Cached Job', company: 'Co', wage_zar: 150, transportCost: 90, netGain: 60 },

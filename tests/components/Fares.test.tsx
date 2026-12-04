@@ -138,7 +138,7 @@ describe('T-US4 / T-S5 Fares', () => {
     expect(toJson(tree)).toContain('Retry');
   });
 
-  it('T-S5-3: offline, no cache → "No cached fares available..."', async () => {
+  it('T-S5-3/T-S5-5: offline, no cache → "No cached fares available..."', async () => {
     (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({ isConnected: false });
     (getCachedFares as jest.Mock).mockResolvedValue(null);
 
@@ -148,7 +148,7 @@ describe('T-US4 / T-S5 Fares', () => {
     expect(toJson(tree)).toContain(messages.fares.offlineNoCache);
   });
 
-  it('T-S5-3: offline with cache → "Offline - showing cached fares"', async () => {
+  it('T-S5-3/T-S5-4: offline with cache → "Offline - showing cached fares"', async () => {
     (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({ isConnected: false });
     (getCachedFares as jest.Mock).mockResolvedValue([
       { id: 'f1', route_id: 'rt1', destination: 'Brits', amount_zar: 45, created_at: new Date().toISOString(), stale: false, days_ago: 0 },
