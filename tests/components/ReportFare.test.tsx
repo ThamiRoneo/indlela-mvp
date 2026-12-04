@@ -100,7 +100,7 @@ describe('T-US5 / T-S6 Report Fare', () => {
     expect(toJson(tree)).toContain(messages.fares.reportSuccess('Johannesburg Park Station'));
   });
 
-  it('T-S6-1: offline → "No connection. Connect to internet to report fares."', async () => {
+  it('T-S6-1/T-S6-3: offline → "No connection. Connect to internet to report fares."', async () => {
     currentRanks = [{ id: 'r1', name: 'Rustenburg Taxi Rank' }];
     currentRoutes = [{ id: 'rt1', destination: 'Johannesburg Park Station' }];
     (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: false });

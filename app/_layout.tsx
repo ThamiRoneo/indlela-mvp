@@ -1,9 +1,16 @@
 import { Slot, useRouter, usePathname, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { isAuthRoute } from '../lib/navigation';
 import { Spinner } from '../components/Spinner';
 import { tokens } from '../theme/tokens';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+
+type Profile = {
+  nearest_rank_id: string | null;
+  username: string | null;
+};
 
 function Redirect({ to }: { to: Href }) {
   const router = useRouter();
@@ -15,65 +22,119 @@ function Redirect({ to }: { to: Href }) {
 
 export default function RootLayout() {
   const pathname = usePathname();
-  const [session, setSession] = useState<any>(null);
-  const [profile, setProfile] = useState<any>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     let mounted = true;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+    const loadProfile = async (userId: string): Promise<Profile | null> => {
+      const { data, error: profileError } = await supabase
+        .from('users')
+        .select('nearest_rank_id, username')
+        .eq('id', userId)
+        .single();
+      if (profileError) throw profileError;
+      return data as Profile | null;
+    };
+
     const init = async () => {
-      const { data: { session: sess } } = await supabase.auth.getSession();
-      if (mounted) {
+      const timeout = new Promise<never>((_resolve, reject) => {
+        timeoutId = setTimeout(() => reject(new Error('Session check timed out')), 15000);
+      });
+
+      try {
+        const { data } = await Promise.race([supabase.auth.getSession(), timeout]);
+        if (!mounted) return;
+
+        const sess = data.session;
         setSession(sess);
+
         if (sess?.user) {
-          const { data: prof } = await supabase
-            .from('users')
-            .select('nearest_rank_id, username')
-            .eq('id', sess.user.id)
-            .single();
-          setProfile(prof);
+          const prof = await loadProfile(sess.user.id);
+          if (mounted) setProfile(prof);
         }
-        setLoading(false);
+        setError(null);
+      } catch (err) {
+        if (mounted) {
+          setError(err instanceof Error ? err.message : 'Unable to load your session');
+        }
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+        if (mounted) setLoading(false);
       }
     };
+
     init();
 
     const sub = supabase.auth.onAuthStateChange((_event, sess) => {
-      if (mounted) {
-        setSession(sess);
-        if (sess?.user) {
-          supabase
-            .from('users')
-            .select('nearest_rank_id, username')
-            .eq('id', sess.user.id)
-            .single()
-            .then(({ data }) => {
-              if (mounted) setProfile(data);
-            });
-        }
+      if (!mounted) return;
+      if (!sess?.user) {
+        setSession(null);
+        setProfile(null);
+        return;
       }
+
+      // Set session and profile together so sign-in never briefly redirects a
+      // user with a complete profile to the nearest-rank screen.
+      void loadProfile(sess.user.id)
+        .then((prof) => {
+          if (!mounted) return;
+          setProfile(prof);
+          setSession(sess);
+        })
+        .catch(() => {
+          if (!mounted) return;
+          setProfile(null);
+          setSession(sess);
+        });
     });
+
     return () => {
       mounted = false;
+      if (timeoutId) clearTimeout(timeoutId);
       (sub as { data: { subscription: { unsubscribe: () => void } } }).data.subscription.unsubscribe();
     };
-  }, []);
+  }, [retryCount]);
 
   if (loading) {
     return (
-      <View style={[styles.loadingContainer, { backgroundColor: tokens.color.background }]}>
+      <View style={[styles.centered, { backgroundColor: tokens.color.background }]}>
         <Spinner size="large" />
       </View>
     );
   }
 
-  const isAuthRoute = pathname.startsWith('/(auth)');
+  if (error) {
+    return (
+      <View style={[styles.centered, { backgroundColor: tokens.color.background }]}>
+        <Text style={styles.errorTitle}>Could not load the app</Text>
+        <Text style={styles.errorMessage}>{error}</Text>
+        <TouchableOpacity
+          style={styles.retryButton}
+          onPress={() => {
+            setLoading(true);
+            setError(null);
+            setRetryCount((n) => n + 1);
+          }}
+        >
+          <Text style={styles.retryText}>Try again</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  const authRoute = isAuthRoute(pathname);
   const isSetRankRoute = pathname === '/set-nearest-rank';
   const isPrivacyRoute = pathname === '/privacy-policy';
 
   if (!session) {
-    if (isAuthRoute || isPrivacyRoute) return <Slot />;
-    return <Redirect to="/(auth)/welcome" />;
+    if (authRoute || isPrivacyRoute) return <Slot />;
+    return <Redirect to="/welcome" />;
   }
 
   if (!profile?.nearest_rank_id || !profile?.username) {
@@ -81,10 +142,38 @@ export default function RootLayout() {
     return <Redirect to="/set-nearest-rank" />;
   }
 
-  if (isAuthRoute) return <Redirect to="/" />;
+  if (authRoute) return <Redirect to="/" />;
   return <Slot />;
 }
 
 const styles = StyleSheet.create({
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  errorTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: tokens.color.text,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  errorMessage: {
+    fontSize: 14,
+    color: tokens.color.textSecondary,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  retryButton: {
+    backgroundColor: tokens.color.primary,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  retryText: {
+    color: '#fff',
+    fontWeight: '600',
+  },
 });
