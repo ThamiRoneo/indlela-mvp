@@ -90,6 +90,59 @@ From `IMPLEMENTATION_PLAN.md` §4.3:
 - Integration tests create their own short-lived accounts with random `@example.com` addresses; they do not depend on seeded users.
 - Additional seed data (ranks, routes, fare reports, job listings, fuel snapshot) is in `supabase/migrations/0004_seed.sql`.
 
+## Live job seeding (YubHub)
+
+`supabase/functions/seed-jobs` seeds `public.job_listings` from YubHub. It is **server-to-server only**; the `SUPABASE_SERVICE_ROLE_KEY` must never reach the app.
+
+- Migration `20261201004945_add_job_listings_external_id.sql` adds `job_listings.external_id` with a unique index.
+- Upserts on `external_id`, so re-running is idempotent.
+- Defaults `location=Rustenburg`, `country=ZA`, `keywords=<location>`, `limit=30`.
+- YubHub requires attribution: **Data by YubHub (https://yubhub.co)**. Seeded descriptions include it.
+- YubHub currently may return `0` jobs for Rustenburg; the endpoint still succeeds with `seeded: 0`.
+
+```bash
+SUPABASE_URL=http://127.0.0.1:54321 \
+SUPABASE_SERVICE_ROLE_KEY=... \
+npx supabase functions serve seed-jobs
+
+curl -X POST http://127.0.0.1:54321/functions/v1/seed-jobs \
+  -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"location":"Rustenburg","country":"ZA","keywords":"job","limit":20}'
+```
+
+Hosted project:
+
+```bash
+curl -X POST https://<project-ref>.supabase.co/functions/v1/seed-jobs \
+  -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"location":"Rustenburg","country":"ZA","keywords":"job","limit":20}'
+```
+
+Deploy with `supabase functions deploy seed-jobs`.
+
+## Nearest rank API
+
+`supabase/functions/nearest-rank` returns nearby taxi-rank candidates from OpenStreetMap, sorted by distance, plus a database fallback rank.
+
+- Requires a signed-in Supabase user (`Authorization: Bearer <user-jwt>`) and publishable key.
+- `lat`/`lon` required; `lon` alias `lng`; `radius_m` clamped 100–20000 (default 5000); `limit` clamped 1–20 (default 5).
+- Uses OSM tags `amenity=taxi`, `highway=taxi_stand`, `taxi=yes`.
+- `rank_id` is attached when the OSM name matches an app `ranks` row; `nearest_rank_id` can be written to `users.nearest_rank_id`.
+- Falls back to `Rustenburg Taxi Rank`, then any seeded rank, if Overpass returns no result.
+- Contains information from OpenStreetMap contributors, ODbL.
+
+```bash
+curl -X POST https://<project-ref>.supabase.co/functions/v1/nearest-rank \
+  -H "apikey: $EXPO_PUBLIC_SUPABASE_ANON_KEY" \
+  -H "Authorization: Bearer <user-jwt>" \
+  -H 'Content-Type: application/json' \
+  -d '{"lat":-25.65,"lon":27.24,"radius_m":5000,"limit":5}'
+```
+
+Deploy with `supabase functions deploy nearest-rank`.
+
 ## How to run tests
 
 ```bash
