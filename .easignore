@@ -1,0 +1,7 @@
+.env
+.env.save
+.env*.local
+node_modules
+tests
+coverage
+*.log
