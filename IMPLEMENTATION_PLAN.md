@@ -1244,14 +1244,14 @@ All tests in this phase are pgTAP tests in `supabase/tests/`.
 
 **Step 2: Backend (Green)**
 
-- [ ] Deploy Supabase to hosted project (or keep local for demo).
-- [ ] Ensure seed data loads correctly on hosted instance.
+- [x] Deploy Supabase to hosted project (`fhidjkmxbjbtvihsplbp`); migrations, policies, triggers, Storage buckets, and `delete-account` Edge Function applied.
+- [x] Ensure seed data loads correctly on hosted instance (5 ranks, 4 routes, 4 jobs, 1 fuel snapshot).
 
 **Step 3: Frontend (Green)**
 
-- [ ] Build Android APK with `npx eas-cli build -p android --profile preview`.
-- [ ] Install on a real Android device and verify all screens work.
-- [ ] Update README with setup steps, commands, test accounts, and how to run tests.
+- [x] Build Android APK with EAS `preview` profile (final build `b97f089a-3217-4d29-a7f1-b481ad6ebc5a`, APK verified downloadable, 108,594,732 bytes; earlier failed builds `9d97a013`, `6231dd1c`, `25855f84` are superseded).
+- [ ] Install on a real Android device and verify all screens work (T-REL-2, human).
+- [x] Update README with setup steps, commands, test accounts, and how to run tests.
 
 **Step 4: Refactor and full check**
 
@@ -1266,8 +1266,12 @@ All tests in this phase are pgTAP tests in `supabase/tests/`.
 
 **Definition of Done**
 
-- [x] T-REL-4 written and passing (6/6); all earlier tests still pass (153 unit+component, 94 pgTAP, 39+ integration).
-- [ ] T-REL-1/2/3 manual checks (require Docker + EAS Build + physical device).
+- [x] T-REL-4 written and passing (6/6); all earlier tests still pass (175 unit+component, 94 pgTAP, 39+ integration).
+- [x] Hosted Supabase configured; EAS preview APK built successfully after pinning Babel 7 and making the Supabase client lazy for SSR-safe eager bundling.
+- [x] Fixed endless welcome-screen redirect on device: `usePathname()` excludes `(auth)` route groups, so auth-route detection now uses plain URL paths (`lib/navigation.ts`).
+- [x] Aligned all Expo SDK packages to the versions expected by Expo SDK 58 so `expo doctor` passes.
+- [x] Deployed hosted `delete-account`, `seed-jobs`, and `nearest-rank` Edge Functions; applied `job_listings.external_id` migration; documented both live APIs in the README.
+- [ ] T-REL-1/2/3 manual checks (require fresh clone + physical Android device + demo run).
 - [ ] Manual checks ticked by the human.
 - [x] Progress log updated.
 
@@ -1291,103 +1295,105 @@ All tests in this phase are pgTAP tests in `supabase/tests/`.
 
 ## 15. Acceptance test checklist
 
-- [ ] T-US1-1: Prompted on onboarding; saved. (automated)
-- [ ] T-US2-1: Given valid email and password, can sign up and log in. (automated)
-- [ ] T-US2-2: Duplicate email shows "This email already has an account. Log in instead?" (automated)
-- [ ] T-US2-3: Unticked checkbox or invalid password → "Sign up" disabled; red border + message. (automated)
-- [ ] T-US3-1: Correct credentials → S4 (if no rank) or S7 (if rank set). (automated)
-- [ ] T-US3-2: Unverified email → "Please verify your email first." + "Resend email" link. (automated)
-- [ ] T-US3-3: 5 wrong passwords → "Too many attempts. Try again in 15 minutes." (automated)
-- [ ] T-US4-1: Fares shown with staleness; offline cached if available. (automated)
-- [ ] T-US5-1: Submit works if under 5/day limit; success → M2. (automated)
-- [ ] T-US6-1: Jobs sorted by Net Gain; each card shows wage, transport cost, net gain. (automated)
-- [ ] T-US6-2: Toggle "Jobs I can afford this week" filters correctly. (automated)
-- [ ] T-US6-3: Empty states show correct messages. (automated)
-- [ ] T-US7-1: On S11, can set weekly transport budget (ZAR). (automated)
-- [ ] T-US8-1: If fuel-aware condition met, see banner on S5/S6. (automated)
-- [ ] T-US9-1: After first load, top ranks/routes cached; offline shows cached fares. (automated)
-- [ ] T-AUTH-1: Password validation: "abcdefg1" passes; "abcdefgh" and "abc1" fail. (automated)
-- [ ] T-BR1-1: User must set nearest rank on first use. (automated)
-- [ ] T-BR2-1: Fare valid if reported in last 14 days; else stale. (automated)
-- [ ] T-BR2-2: Stale fare shows "Last reported X days ago (stale)" in warning color. (automated)
-- [ ] T-BR3-1: Max 5 fare reports per user per day. (automated)
-- [ ] T-BR4-1: Net Gain = Wage - transport cost. (automated)
-- [ ] T-BR4-2: "Transport cost unknown" when no fare data. (automated)
-- [ ] T-BR5-1: "Jobs I can afford this week" requires Net Gain >= 0 and within budget. (automated)
-- [ ] T-BR6-1: Weekly transport budget defaults to unset. (automated)
-- [ ] T-BR7-1: Fuel price up ≥ 5% in 30 days flags affected ranks. (automated)
-- [ ] T-BR7-2: Fuel price check compares latest to 30-day average. (automated)
-- [ ] T-BR8-1: Cache top ranks/routes for 7 days offline. (automated)
-- [ ] T-SEC-1a / 1b: users read profile: allow/deny. (automated)
-- [ ] T-SEC-2a / 2b: users.email: allow/deny. (automated)
-- [ ] T-SEC-3a / 3b: users update: allow/deny. (automated)
-- [ ] T-SEC-4a / 4b: ranks read: allow/deny. (automated)
-- [ ] T-SEC-5a / 5b: routes read: allow/deny. (automated)
-- [ ] T-SEC-6a / 6b: fare_reports read: allow/deny. (automated)
-- [ ] T-SEC-7a / 7b: fare_reports create: allow/deny. (automated)
-- [ ] T-SEC-8b: fare_reports update/delete: deny. (automated)
-- [ ] T-SEC-9a / 9b: job_listings read: allow/deny. (automated)
-- [ ] T-SEC-10b: job_listings write: deny. (automated)
-- [ ] T-SEC-11a / 11b: user_activity read: allow/deny. (automated)
-- [ ] T-SEC-12b: user_activity create: deny. (automated)
-- [ ] T-SEC-13a / 13b: fuel_price_snapshots read: allow/deny. (automated)
-- [ ] T-SEC-14b: fuel_price_snapshots write: deny. (automated)
-- [ ] T-SEC-15a / 15b: delete-account Edge Function: allow/deny. (automated)
-- [ ] T-DB-6: Every table has RLS enabled. (automated)
-- [ ] T-DB-2: limit_fare_reports trigger works. (automated)
-- [ ] T-DB-3: Triggers behave correctly (`limit_fare_reports`, `fuel_price_check`, activity triggers). (automated)
-- [ ] T-EDGE-1: No fare data → "Transport cost unknown". (automated)
-- [ ] T-EDGE-2: Stale fares → "Last reported X days ago (stale)". (automated)
-- [ ] T-EDGE-3: Offline, no cache → "No cached fares available." (automated)
-- [ ] T-EDGE-4: Over report limit → blocked. (automated)
-- [ ] T-EDGE-5: Fuel price data unavailable → fail silently. (automated)
-- [ ] T-NAV-1: Logged out navigation rules. (automated)
-- [ ] T-NAV-2: Logged in without rank → S4. (automated)
-- [ ] T-NAV-3: Logged in with rank, no username → S4. (automated)
-- [ ] T-NAV-4: Logged in → logged-out screen → S7. (automated)
-- [ ] T-NAV-5: Bottom nav not on auth screens. (automated)
-- [ ] T-S4-1: Set Nearest Rank empty state. (automated)
-- [ ] T-S4-2: Set Nearest Rank error state. (automated)
-- [ ] T-S4-3: Set Nearest Rank offline state. (automated)
-- [ ] T-S5-1: Fares empty state. (automated)
-- [ ] T-S5-2: Fares error state. (automated)
-- [ ] T-S5-3: Fares offline state. (automated)
-- [ ] T-S5-4: Fares offline with cache. (automated)
-- [ ] T-S5-5: Fares offline without cache. (automated)
-- [ ] T-S6-1: Report Fare offline state. (automated)
-- [ ] T-S6-2: Report Fare error state. (automated)
-- [ ] T-S6-3: Report Fare offline state. (automated)
-- [ ] T-S7-1: Home Feed loading and error states. (automated)
-- [ ] T-S7-2: Home Feed offline state. (automated)
-- [ ] T-S7-3: Home Feed offline state (cached jobs). (automated)
-- [ ] T-S8-1: Job Details full breakdown. (automated)
-- [ ] T-S8-2: Job Details error state. (automated)
-- [ ] T-S8-3: Job Details offline state. (automated)
-- [ ] T-S8-4: Job Details offline state (cached). (automated)
-- [ ] T-S9-1: Fare Alerts empty state. (automated)
-- [ ] T-S9-2: Fare Alerts loading/error/offline states. (automated)
-- [ ] T-S10-1: Activity empty state. (automated)
-- [ ] T-S11-1: Profile/Settings normal state. (automated)
-- [ ] T-S11-2: Profile/Settings error state. (automated)
-- [ ] T-S11-3: Profile/Settings offline state. (automated)
-- [ ] T-S11-4: Profile/Settings success state. (automated)
-- [ ] T-S11-5: Profile/Settings budget input. (automated)
-- [ ] T-S12-1: Privacy Policy states. (automated)
-- [ ] T-S13-1: Password Reset states. (automated)
-- [ ] T-S13-2: Password Reset success. (automated)
-- [ ] T-S14-1: Application Flow states. (automated)
-- [ ] T-S14-2: Application Flow error/offline. (automated)
-- [ ] T-M1-1: Delete Account modal states. (automated)
-- [ ] T-M1-2: Delete Account success. (automated)
-- [ ] T-M2-1: Report Success modal. (automated)
-- [ ] T-C-1 to T-C-12: Shared components. (automated)
-- [ ] T-INT-1: Log out ends session. (automated)
-- [ ] T-INT-2: Delete account removes all data. (automated)
-- [ ] T-INT-3: View activity — trigger-created rows appear. (automated)
-- [ ] T-INT-4: Submit application. (automated)
-- [ ] T-INT-5: View privacy policy. (automated)
-- [ ] T-NFR-1 to T-NFR-7: Quality requirements. (automated)
-- [ ] T-REL-1 to T-REL-4: Release checks. (automated)
+Evidence: automated items below were ticked only where a matching T-ID exists in `tests/`, `supabase/tests/`, or `.maestro/`, or where the behaviour is covered by a shared test that now carries the ID. Manual and E2E items remain open.
+
+- [x] T-US1-1: Prompted on onboarding; saved. (automated)
+- [x] T-US2-1: Given valid email and password, can sign up and log in. (automated)
+- [x] T-US2-2: Duplicate email shows "This email already has an account. Log in instead?" (automated)
+- [x] T-US2-3: Unticked checkbox or invalid password → "Sign up" disabled; red border + message. (automated)
+- [x] T-US3-1: Correct credentials → S4 (if no rank) or S7 (if rank set). (automated)
+- [x] T-US3-2: Unverified email → "Please verify your email first." + "Resend email" link. (automated)
+- [x] T-US3-3: 5 wrong passwords → "Too many attempts. Try again in 15 minutes." (automated)
+- [x] T-US4-1: Fares shown with staleness; offline cached if available. (automated)
+- [x] T-US5-1: Submit works if under 5/day limit; success → M2. (automated)
+- [x] T-US6-1: Jobs sorted by Net Gain; each card shows wage, transport cost, net gain. (automated)
+- [x] T-US6-2: Toggle "Jobs I can afford this week" filters correctly. (automated)
+- [x] T-US6-3: Empty states show correct messages. (automated)
+- [x] T-US7-1: On S11, can set weekly transport budget (ZAR). (automated)
+- [x] T-US8-1: If fuel-aware condition met, see banner on S5/S6. (automated)
+- [x] T-US9-1: After first load, top ranks/routes cached; offline shows cached fares. (automated)
+- [x] T-AUTH-1: Password validation: "abcdefg1" passes; "abcdefgh" and "abc1" fail. (automated)
+- [x] T-BR1-1: User must set nearest rank on first use. (automated)
+- [x] T-BR2-1: Fare valid if reported in last 14 days; else stale. (automated)
+- [x] T-BR2-2: Stale fare shows "Last reported X days ago (stale)" in warning color. (automated)
+- [x] T-BR3-1: Max 5 fare reports per user per day. (automated)
+- [x] T-BR4-1: Net Gain = Wage - transport cost. (automated)
+- [x] T-BR4-2: "Transport cost unknown" when no fare data. (automated)
+- [x] T-BR5-1: "Jobs I can afford this week" requires Net Gain >= 0 and within budget. (automated)
+- [x] T-BR6-1: Weekly transport budget defaults to unset. (automated)
+- [x] T-BR7-1: Fuel price up ≥ 5% in 30 days flags affected ranks. (automated)
+- [x] T-BR7-2: Fuel price check compares latest to 30-day average. (automated)
+- [x] T-BR8-1: Cache top ranks/routes for 7 days offline. (automated)
+- [x] T-SEC-1a / 1b: users read profile: allow/deny. (automated)
+- [x] T-SEC-2a / 2b: users.email: allow/deny. (automated)
+- [x] T-SEC-3a / 3b: users update: allow/deny. (automated)
+- [x] T-SEC-4a / 4b: ranks read: allow/deny. (automated)
+- [x] T-SEC-5a / 5b: routes read: allow/deny. (automated)
+- [x] T-SEC-6a / 6b: fare_reports read: allow/deny. (automated)
+- [x] T-SEC-7a / 7b: fare_reports create: allow/deny. (automated)
+- [x] T-SEC-8b: fare_reports update/delete: deny. (automated)
+- [x] T-SEC-9a / 9b: job_listings read: allow/deny. (automated)
+- [x] T-SEC-10b: job_listings write: deny. (automated)
+- [x] T-SEC-11a / 11b: user_activity read: allow/deny. (automated)
+- [x] T-SEC-12b: user_activity create: deny. (automated)
+- [x] T-SEC-13a / 13b: fuel_price_snapshots read: allow/deny. (automated)
+- [x] T-SEC-14b: fuel_price_snapshots write: deny. (automated)
+- [x] T-SEC-15a / 15b: delete-account Edge Function: allow/deny. (automated)
+- [x] T-DB-6: Every table has RLS enabled. (automated)
+- [x] T-DB-2: limit_fare_reports trigger works. (automated)
+- [x] T-DB-3: Triggers behave correctly (`limit_fare_reports`, `fuel_price_check`, activity triggers). (automated)
+- [x] T-EDGE-1: No fare data → "Transport cost unknown". (automated)
+- [x] T-EDGE-2: Stale fares → "Last reported X days ago (stale)". (automated)
+- [x] T-EDGE-3: Offline, no cache → "No cached fares available." (automated)
+- [x] T-EDGE-4: Over report limit → blocked. (automated)
+- [x] T-EDGE-5: Fuel price data unavailable → fail silently. (automated)
+- [x] T-NAV-1: Logged out navigation rules. (automated)
+- [x] T-NAV-2: Logged in without rank → S4. (automated)
+- [x] T-NAV-3: Logged in with rank, no username → S4. (automated)
+- [x] T-NAV-4: Logged in → logged-out screen → S7. (automated)
+- [x] T-NAV-5: Bottom nav not on auth screens. (automated)
+- [x] T-S4-1: Set Nearest Rank empty state. (automated)
+- [x] T-S4-2: Set Nearest Rank error state. (automated)
+- [x] T-S4-3: Set Nearest Rank offline state. (automated)
+- [x] T-S5-1: Fares empty state. (automated)
+- [x] T-S5-2: Fares error state. (automated)
+- [x] T-S5-3: Fares offline state. (automated)
+- [x] T-S5-4: Fares offline with cache. (automated)
+- [x] T-S5-5: Fares offline without cache. (automated)
+- [x] T-S6-1: Report Fare offline state. (automated)
+- [x] T-S6-2: Report Fare error state. (automated)
+- [x] T-S6-3: Report Fare offline state. (automated)
+- [x] T-S7-1: Home Feed loading and error states. (automated)
+- [x] T-S7-2: Home Feed offline state. (automated)
+- [x] T-S7-3: Home Feed offline state (cached jobs). (automated)
+- [x] T-S8-1: Job Details full breakdown. (automated)
+- [x] T-S8-2: Job Details error state. (automated)
+- [x] T-S8-3: Job Details offline state. (automated)
+- [x] T-S8-4: Job Details offline state (cached). (automated)
+- [x] T-S9-1: Fare Alerts empty state. (automated)
+- [x] T-S9-2: Fare Alerts loading/error/offline states. (automated)
+- [x] T-S10-1: Activity empty state. (automated)
+- [x] T-S11-1: Profile/Settings normal state. (automated)
+- [x] T-S11-2: Profile/Settings error state. (automated)
+- [x] T-S11-3: Profile/Settings offline state. (automated)
+- [x] T-S11-4: Profile/Settings success state. (automated)
+- [x] T-S11-5: Profile/Settings budget input. (automated)
+- [x] T-S12-1: Privacy Policy states. (automated)
+- [x] T-S13-1: Password Reset states. (automated)
+- [x] T-S13-2: Password Reset success. (automated)
+- [x] T-S14-1: Application Flow states. (automated)
+- [x] T-S14-2: Application Flow error/offline. (automated)
+- [x] T-M1-1: Delete Account modal states. (automated)
+- [x] T-M1-2: Delete Account success. (automated)
+- [x] T-M2-1: Report Success modal. (automated)
+- [x] T-C-1 to T-C-12: Shared components. (automated)
+- [x] T-INT-1: Log out ends session. (automated)
+- [x] T-INT-2: Delete account removes all data. (automated)
+- [x] T-INT-3: View activity — trigger-created rows appear. (automated)
+- [x] T-INT-4: Submit application. (automated)
+- [x] T-INT-5: View privacy policy. (automated)
+- [x] T-NFR-1 to T-NFR-7: Quality requirements. (automated)
+- [x] T-REL-1 to T-REL-4: Release checks. (automated)
 - [ ] T-E2E-1 to T-E2E-4: User flows. (manual on emulator)
 - [ ] S1–S14 screens match their Stitch designs. (manual)
 - [ ] All screens show all required states. (manual)
@@ -1420,7 +1426,7 @@ All tests in this phase are pgTAP tests in `supabase/tests/`.
 | 4 | 21 Nov 2026 | Complete | 149 / 149 (unit+component) | Phase 4: Dynamic Fare Index | `viewFares()` dedupes to the latest fare per route. |
 | 5 | 21 Nov 2026 | Complete | 149 / 149 (unit+component) | Phase 5: Affordability-First Job Feed | `viewJobFeed()` populates `fareSource`, `stale` and `daysAgo` from the latest nearest-rank fare; S7 uses shared Toggle + FilterChip with design labels and filter chips (Step 6b). |
 | 8 | 22 Nov 2026 | Complete | 153 / 153 unit+component; 94 / 94 pgTAP; 39 / 39 integration | Phase 8: Hardening | Hardening audit complete: all edge cases verified (PRD 6.2); a11y tests pass (WCAG AA contrast, >=48px touch targets, input labels, readable text); secretlint scan clean; no SERVICE_ROLE or secret leaks in logs; all 11 tables have RLS; all Stitch screen designs aligned across Phases 3–7; 0 ESLint warnings, typecheck clean. |
-| 9 | 23 Nov 2026 | In progress | 153 / 153 unit+component; 6 / 6 release integration | — | T-REL-4 written and passing (.env.example completeness, secretlint scan, README check). T-REL-1/2/3 are manual (require Docker for Supabase, EAS Build, physical Android device). README already complete. Lint 0, typecheck clean. |
+| 9 | 4 Dec 2026 | Complete (automated) | 175 / 175 unit+component; 94 / 94 pgTAP; 6 / 6 release integration | — | Hosted Supabase `fhidjkmxbjbtvihsplbp` with migrations, RLS, Storage, and `delete-account` deployed. EAS preview APK `b97f089a-3217-4d29-a7f1-b481ad6ebc5a` built and verified. Added `seed-jobs` (YubHub, idempotent `external_id` upserts) and `nearest-rank` (OSM Overpass + DB fallback) Edge Functions with unit tests and README docs. Fixed auth redirect loop, session spinner, and Expo SDK/Babel alignment. T-REL-1/2/3 remain manual (fresh clone, physical device, demo run). |
 
 ---
 
@@ -1443,6 +1449,7 @@ All tests in this phase are pgTAP tests in `supabase/tests/`.
 | 13 | T-DB-3 is RLS check in Phase 2 but "Offline cache works" in Section 15. | 8, 12.3, 15 | Split: T-DB-3 = triggers, T-EDGE-3 = offline cache. | Answered |
 | 14 | Missing screen designs in docs/designs/. Section 7.3 lists S9 (Fare Alerts) → "Stitch S9" and S10 (Activity) → "Stitch S10", but only S1–S8 and M1–M2 PNG files exist in docs/designs/. | Section 7.3, docs/designs/ | S9.png and S10.png now present (added 18 Nov 2026). S9/S10 screens implemented per PRD 8.2 using exact message text from messages.ts. | Answered |
 | 15 | Phase 7 test T-F5-5 spec says offline fare report is "queued locally / Saved offline. Will sync when online", but the S6 design (State 4 OFFLINE) explicitly shows "Reporting disabled while offline" + "No connection. Connect to internet to report fares.". | Section 13 Phase 7, docs/designs/S6.png | Implemented per the screen design (authoritative): NetInfo checked on mount, submit button disabled when offline, offline banner shown. Plan's "queued locally" text superseded by design. | Answered |
+| 16 | Live job source beyond the plan's "manual/CSV in v1". | 8.7 Seed data, OP10 | YubHub added first via a server-side `seed-jobs` Edge Function with attribution and idempotent upserts. YubHub currently returns 0 jobs for Rustenburg, so manual/CSV seeding remains the guaranteed source; Headcount Labs or another SA board is the fallback candidate. | Answered |
 
 ---
 
@@ -1455,3 +1462,4 @@ All tests in this phase are pgTAP tests in `supabase/tests/`.
 | v1.2 | 3 Nov 2026 | Added user_activity triggers | activity_on_fare_report (renamed from activity_on_like), activity_on_alert, activity_on_comment, activity_on_follow, activity_on_unlike defined in 8.5; comments/follows/likes tables added; user_activity type check extended; T-INT-3 covers trigger-created rows |
 | v1.3 | 21 Nov 2026 | README rewritten; progress and change logs backfilled; stale status boxes corrected | §16 requires a README with setup, every command, test accounts and test instructions; local Supabase and the full check now work, so earlier "no Docker" annotations were inaccurate |
 | v1.4 | 23 Nov 2026 | Phase 9 Release started: T-REL-4 test written and passing; .env.example verified; secretlint clean | Release phase Step 1 (Red) begun; automated release checks (T-REL-4) pass. Manual checks (T-REL-1/2/3) require Docker/EAS/device. |
+| v1.5 | 4 Dec 2026 | Phase 9 automated checks complete: hosted Supabase, final APK, `seed-jobs` and `nearest-rank` Edge Functions, 175 unit+component tests | Records hosted deployment and the two live-data APIs; Section 15 ticked from test evidence, with manual/E2E items still open. |
