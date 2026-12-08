@@ -99,10 +99,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   logoMarkSmall: {
-    marginRight: 6,
   },
   logoMarkLarge: {
-    marginRight: 9,
   },
   logoDot: {
     backgroundColor: tokens.color.primary,
