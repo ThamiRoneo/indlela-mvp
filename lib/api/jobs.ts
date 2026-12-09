@@ -69,9 +69,11 @@ export async function viewJobFeed(): Promise<{ data: JobFeedItem[] | null; error
     .single();
   const rankId = profile?.nearest_rank_id;
 
+  const nowIso = new Date().toISOString();
   const { data: jobsData, error } = await supabase
     .from('job_listings')
     .select('*')
+    .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
     .order('created_at', { ascending: false });
 
   if (error) return { data: null, error: messages.jobs.loadError };

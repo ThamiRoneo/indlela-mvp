@@ -76,10 +76,14 @@ serve(async (req: Request) => {
   }
 
   // This function is not public. Callers must send the secret key server-to-server.
+  // The secret key is injected by Supabase into the function's environment.
+  // Callers must use the service_role key from the hosted project (supabase status).
   const authHeader = req.headers.get('Authorization') ?? '';
   const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice('Bearer '.length).trim() : '';
   const apiKey = req.headers.get('apikey') ?? req.headers.get('x-api-key') ?? '';
-  if (bearer !== serviceKey && apiKey !== serviceKey) {
+  // Accept the service role key from either the Authorization Bearer header or the apikey header.
+  const keyOk = bearer === serviceKey || apiKey === serviceKey;
+  if (!keyOk) {
     return jsonResponse({ error: 'Unauthorized' }, 401);
   }
 
