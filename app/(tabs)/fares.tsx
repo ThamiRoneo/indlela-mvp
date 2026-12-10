@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, FlatList, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { router } from 'expo-router';
 import { Ban, PlusCircle, WifiOff, Coins, AlertCircle } from 'lucide-react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { supabase } from '../../lib/supabase';
@@ -24,6 +25,14 @@ export default function Fares({ navigation }: FaresProps = {}) {
   const [hasCache, setHasCache] = useState(false);
   const [fuelAlert, setFuelAlert] = useState(false);
   const [rankName, setRankName] = useState<string>('Rustenburg Taxi Rank');
+
+  const openReportFare = useCallback(() => {
+    if (navigation?.navigate) {
+      navigation.navigate('report-fare');
+      return;
+    }
+    router.push('/(tabs)/report-fare');
+  }, [navigation]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -152,7 +161,7 @@ export default function Fares({ navigation }: FaresProps = {}) {
                   : `✓ Reported ${item.days_ago} ${item.days_ago === 1 ? 'day' : 'days'} ago`
                 : undefined
             }
-            onVerify={() => navigation?.navigate?.('report-fare')}
+            onVerify={openReportFare}
           />
         )}
       />
@@ -164,7 +173,7 @@ export default function Fares({ navigation }: FaresProps = {}) {
       ) : (
         <TouchableOpacity
           style={styles.reportCta}
-          onPress={() => navigation?.navigate?.('report-fare')}
+          onPress={openReportFare}
           accessibilityLabel="Report a fare"
         >
           <PlusCircle size={16} color="#1a73e8" strokeWidth={2} style={{ marginRight: 6 }} />
@@ -221,7 +230,7 @@ export default function Fares({ navigation }: FaresProps = {}) {
             }
             text={messages.fares.empty}
             actionLabel="+ Report fare"
-            onAction={() => navigation?.navigate?.('report-fare')}
+            onAction={openReportFare}
           />
         </View>
       </View>

@@ -2,6 +2,10 @@ import renderer, { act } from 'react-test-renderer';
 import React from 'react';
 import NetInfo from '@react-native-community/netinfo';
 
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), replace: jest.fn() },
+}));
+
 jest.mock('../../lib/supabase', () => {
   const { SupabaseClient } = jest.requireMock('../../tests/mocks/supabase');
   return { supabase: SupabaseClient };

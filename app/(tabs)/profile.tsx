@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, TouchableOpacity, KeyboardAvoidingView, ScrollView, Platform, StyleSheet } from 'react-native';
+import { router } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
 import { AlertTriangle, Check } from 'lucide-react-native';
 import { supabase } from '../../lib/supabase';
@@ -26,6 +27,7 @@ export default function ProfileSettings({ navigation }: ProfileSettingsProps = {
   const [success, setSuccess] = useState(false);
   const [profile, setProfile] = useState<any>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -43,15 +45,15 @@ export default function ProfileSettings({ navigation }: ProfileSettingsProps = {
         .eq('id', user.id)
         .single();
       if (profileError) {
-        setError(messages.profile.saveError);
+        setLoadError(messages.profile.saveError);
         setLoading(false);
         return;
       }
       if (data) {
-        setEmailState(data.email || '');
+        setEmailState(user.email || '');
         setUsername(data.username || '');
         setProfile(data);
-        if (data.weekly_transport_budget != null) setBudget(String(data.weekly_transport_budget));
+        setBudget(data.weekly_transport_budget != null ? String(data.weekly_transport_budget) : '');
       }
       setLoading(false);
     };
@@ -109,6 +111,15 @@ export default function ProfileSettings({ navigation }: ProfileSettingsProps = {
           </View>
         )}
 
+        {loadError && (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorText}>(!) {loadError}</Text>
+            <TouchableOpacity onPress={() => setLoadError(null)} style={styles.retryButton} accessibilityRole="button">
+              <Text style={styles.retryText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {error && (
           <View style={styles.errorBanner}>
             <Text style={styles.errorText}>(!) {error}</Text>
@@ -125,6 +136,11 @@ export default function ProfileSettings({ navigation }: ProfileSettingsProps = {
           <View style={styles.fieldRow}>
             <Text style={styles.label}>Email address</Text>
             <Text style={styles.emailValue}>{email}</Text>
+          </View>
+          <View style={styles.divider} />
+          <View style={styles.fieldRow}>
+            <Text style={styles.label}>Username</Text>
+            <Text style={styles.emailValue}>{username || 'Not set'}</Text>
           </View>
           <TouchableOpacity onPress={handleLogout} style={styles.logoutRow} accessibilityRole="button">
             <Text style={styles.logoutText}>Log out</Text>
@@ -144,9 +160,16 @@ export default function ProfileSettings({ navigation }: ProfileSettingsProps = {
               <Text style={styles.rankHelper}>Used for calculating daily commute routes</Text>
             </View>
             <TouchableOpacity
-              onPress={() => navigation?.navigate('/set-nearest-rank')}
+              onPress={() => {
+                if (navigation?.navigate) {
+                  navigation.navigate('/set-nearest-rank');
+                  return;
+                }
+                router.push('/set-nearest-rank');
+              }}
               style={styles.changeButton}
               accessibilityRole="button"
+              accessibilityLabel="Change nearest rank"
             >
               <Text style={styles.changeLink}>Change</Text>
             </TouchableOpacity>
