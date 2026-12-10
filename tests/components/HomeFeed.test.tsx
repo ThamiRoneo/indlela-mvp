@@ -1,6 +1,12 @@
 import renderer, { act } from 'react-test-renderer';
 import React from 'react';
 import NetInfo from '@react-native-community/netinfo';
+
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), replace: jest.fn() },
+}));
+
+const mockRouterPush = jest.requireMock('expo-router').router.push as jest.Mock;
 import { Toggle } from '../../components/Toggle';
 import { FilterChip } from '../../components/FilterChip';
 
@@ -158,6 +164,44 @@ describe('T-US6 / T-S7 Home Feed', () => {
       messages.jobs.filterHighNetGain,
     ]);
     expect(toJson(tree)).toContain(messages.jobs.sortedByNetGain);
+  });
+
+  it('T-S7-6: Adjust Weekly Budget CTA opens the existing Profile screen', async () => {
+    (viewJobFeed as jest.Mock).mockResolvedValue({
+      data: [{ id: 'j1', title: 'Expensive Job', company: 'Co', wage_zar: 100, transportCost: 300, netGain: -200 }],
+      error: null,
+    });
+
+    const tree = mount(<HomeFeed />);
+    await flush();
+
+    const affordableChip = tree.root.findAllByType(FilterChip)[1];
+    act(() => { affordableChip.props.onPress(); });
+    await flush();
+
+    const button = tree.root.findByProps({ accessibilityLabel: 'Adjust Weekly Budget' });
+    act(() => { button.props.onPress(); });
+
+    expect(mockRouterPush).toHaveBeenCalledWith('/(tabs)/profile');
+  });
+
+  it('T-S7-7: Report Current Fares CTA opens the existing Report Fare screen', async () => {
+    (viewJobFeed as jest.Mock).mockResolvedValue({
+      data: [{ id: 'j1', title: 'Expensive Job', company: 'Co', wage_zar: 100, transportCost: 300, netGain: -200 }],
+      error: null,
+    });
+
+    const tree = mount(<HomeFeed />);
+    await flush();
+
+    const affordableChip = tree.root.findAllByType(FilterChip)[1];
+    act(() => { affordableChip.props.onPress(); });
+    await flush();
+
+    const button = tree.root.findByProps({ accessibilityLabel: 'Report Current Fares' });
+    act(() => { button.props.onPress(); });
+
+    expect(mockRouterPush).toHaveBeenCalledWith('/(tabs)/report-fare');
   });
 
   it('T-S7-5: High net gain chip keeps only jobs with positive net gain', async () => {
