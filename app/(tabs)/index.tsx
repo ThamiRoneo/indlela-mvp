@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
+import { router } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
 import { AlertCircle, SlidersHorizontal, Briefcase, Search, WifiOff } from 'lucide-react-native';
 import { supabase } from '../../lib/supabase';
@@ -205,14 +206,26 @@ export default function HomeFeed({ navigation }: HomeFeedProps = {}) {
             <Text style={styles.emptyFilterSubtitle}>{messages.jobs.emptyAffordable}</Text>
             <TouchableOpacity
               style={styles.adjustBudgetBtn}
-              onPress={() => navigation?.navigate?.('profile')}
+              onPress={() => {
+                if (navigation?.navigate) {
+                  navigation.navigate('profile');
+                  return;
+                }
+                router.push('/(tabs)/profile');
+              }}
               accessibilityLabel="Adjust Weekly Budget"
             >
               <Text style={styles.adjustBudgetBtnText}>Adjust Weekly Budget</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.reportFaresBtn}
-              onPress={() => navigation?.navigate?.('report-fare')}
+              onPress={() => {
+                if (navigation?.navigate) {
+                  navigation.navigate('report-fare');
+                  return;
+                }
+                router.push('/(tabs)/report-fare');
+              }}
               accessibilityLabel="Report Current Fares"
             >
               <Text style={styles.reportFaresBtnText}>Report Current Fares</Text>
