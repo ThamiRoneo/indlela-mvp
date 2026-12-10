@@ -3,6 +3,12 @@ import React from 'react';
 import { TextInput, TouchableOpacity } from '../../tests/mocks/react-native';
 import NetInfo from '@react-native-community/netinfo';
 
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), replace: jest.fn() },
+}));
+
+const mockRouterPush = jest.requireMock('expo-router').router.push as jest.Mock;
+
 jest.mock('../../lib/supabase', () => {
   const { SupabaseClient } = jest.requireMock('../../tests/mocks/supabase');
   return { supabase: SupabaseClient };
@@ -69,7 +75,7 @@ describe('T-S11 Profile/Settings', () => {
     jest.clearAllMocks();
     (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
     (supabase.auth.getUser as jest.Mock).mockResolvedValue({
-      data: { user: { id: 'u1' } },
+      data: { user: { id: 'u1', email: 'lerato@example.com' } },
     });
   });
 
@@ -83,6 +89,34 @@ describe('T-S11 Profile/Settings', () => {
     expect(toJson(tree)).toContain('lerato@example.com');
     expect(toJson(tree)).toContain(messages.profile.budgetLabel);
     expect(toJson(tree)).toContain('Save');
+  });
+
+  it('T-S11-6: loads and displays username and persisted weekly budget', async () => {
+    (supabase.from as jest.Mock).mockReturnValue(loadProfileMock({
+      ...profileRow(),
+      weekly_transport_budget: 500,
+    }));
+
+    const tree = mount(<ProfileSettings />);
+    await flush();
+
+    const json = toJson(tree);
+    expect(json).toContain('lerato@example.com');
+    expect(json).toContain('lerato');
+    expect(json).not.toContain(messages.profile.saveError);
+    expect(findInputs(tree)[0].props.value).toBe('500');
+  });
+
+  it('T-S11-7: Change nearest rank opens the existing onboarding screen', async () => {
+    (supabase.from as jest.Mock).mockReturnValue(loadProfileMock(profileRow()));
+
+    const tree = mount(<ProfileSettings />);
+    await flush();
+
+    const change = tree.root.findByProps({ accessibilityLabel: 'Change nearest rank' });
+    act(() => { change.props.onPress(); });
+
+    expect(mockRouterPush).toHaveBeenCalledWith('/set-nearest-rank');
   });
 
   it('T-S11-5: weekly transport budget input (ZAR)', async () => {

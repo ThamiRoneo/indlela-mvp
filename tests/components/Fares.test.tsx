@@ -3,6 +3,12 @@ import React from 'react';
 import { TouchableOpacity } from '../../tests/mocks/react-native';
 import NetInfo from '@react-native-community/netinfo';
 
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), replace: jest.fn() },
+}));
+
+const mockRouterPush = jest.requireMock('expo-router').router.push as jest.Mock;
+
 jest.mock('../../lib/supabase', () => {
   const { SupabaseClient } = jest.requireMock('../../tests/mocks/supabase');
   return { supabase: SupabaseClient };
@@ -16,6 +22,7 @@ import Fares from '../../app/(tabs)/fares';
 import { supabase } from '../../lib/supabase';
 import { viewFares, getCachedFares } from '../../lib/api/fares';
 import { messages } from '../../lib/messages';
+import { EmptyState } from '../../components/EmptyState';
 
 const mount = (element: React.ReactElement) => {
   let tree: any;
@@ -26,6 +33,7 @@ const mount = (element: React.ReactElement) => {
 };
 const flush = () => act(async () => {});
 const toJson = (tree: any) => JSON.stringify(tree.toJSON());
+const findTouchables = (tree: any) => tree.root.findAllByType(TouchableOpacity);
 
 const ranksQuery = (data: any[]) => {
   const base: any = {
@@ -126,6 +134,19 @@ describe('T-US4 / T-S5 Fares', () => {
 
     expect(toJson(tree)).toContain(messages.fares.empty);
     expect(toJson(tree)).toContain('Report fare');
+  });
+
+  it('T-S5-6: Report a fare CTA opens the existing Report Fare screen', async () => {
+    (viewFares as jest.Mock).mockResolvedValue({ data: [], error: null });
+
+    const tree = mount(<Fares />);
+    await flush();
+
+    const emptyState = tree.root.findByType(EmptyState);
+    expect(emptyState.props.actionLabel).toBe('+ Report fare');
+    act(() => { emptyState.props.onAction(); });
+
+    expect(mockRouterPush).toHaveBeenCalledWith('/(tabs)/report-fare');
   });
 
   it('T-S5-2: error shows load error message and Retry', async () => {
