@@ -33,7 +33,15 @@ export const Button = ({ variant = 'primary', disabled = false, loading = false,
 };
 
 const styles = StyleSheet.create({
-  base: { minWidth: tokens.size.touchMin, minHeight: tokens.size.touchMin, height: tokens.size.touchMin, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  base: {
+    minWidth: tokens.size.touchMin,
+    minHeight: tokens.size.touchMin,
+    height: tokens.size.touchMin,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
   primary: { backgroundColor: '#1a73e8' },
   secondary: { backgroundColor: '#34a853' },
   text: { backgroundColor: 'transparent' },

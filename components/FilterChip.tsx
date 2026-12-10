@@ -1,5 +1,5 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet } from 'react-native';
+import { TouchableOpacity, Text, View, StyleSheet } from 'react-native';
 import { tokens } from '../theme/tokens';
 
 type FilterChipProps = {
@@ -13,16 +13,42 @@ export const FilterChip = ({ selected, label, onPress, accessibilityLabel }: Fil
   return (
     <TouchableOpacity
       onPress={onPress}
-      style={[styles.chip, selected && styles.selected]}
+      style={styles.touchTarget}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel || label}
     >
-      <Text>{label}</Text>
+      <View style={[styles.pill, selected && styles.selectedPill]}>
+        <Text style={[styles.label, selected && styles.labelSelected]}>
+          {label}
+        </Text>
+      </View>
     </TouchableOpacity>
   );
 };
 
 const styles = StyleSheet.create({
-  chip: { minWidth: tokens.size.touchMin, minHeight: tokens.size.touchMin, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
-  selected: { backgroundColor: '#1a73e8' },
+  touchTarget: {
+    minWidth: tokens.size.touchMin,
+    minHeight: tokens.size.touchMin,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pill: {
+    height: 32,
+    minWidth: 48,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  label: {
+    textAlign: 'center',
+    color: tokens.color.text,
+  },
+  labelSelected: {
+    color: '#ffffff',
+  },
+  selectedPill: {
+    backgroundColor: '#1a73e8',
+  },
 });
