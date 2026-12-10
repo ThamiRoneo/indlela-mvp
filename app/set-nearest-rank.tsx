@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { View, Text, FlatList, StyleSheet } from 'react-native';
+import { View, Text, FlatList, StyleSheet, TextInput } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { supabase } from '../lib/supabase';
 import { messages } from '../lib/messages';
@@ -21,6 +21,7 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
+  const [username, setUsername] = useState<string>('');
 
   useEffect(() => {
     const loadInitial = async () => {
@@ -72,14 +73,15 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
     if (!user) return;
     const { error: updateError } = await supabase
       .from('users')
-      .update({ nearest_rank_id: selectedRankId })
+      .update({ nearest_rank_id: selectedRankId, username })
       .eq('id', user.id);
     if (updateError) {
       setError(messages.rank.loadError);
       return;
     }
-    navigation?.navigate('/(tabs)/index');
-  }, [selectedRankId, navigation]);
+    // Refresh profile state after onboarding update, then navigate home
+    void navigation?.navigate('/(tabs)/index');
+  }, [selectedRankId, username, navigation]);
 
   if (loading) {
     return (
@@ -134,6 +136,18 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
       <Text style={styles.instructions}>
         Choose the taxi rank closest to you so we can show fares from your rank.
       </Text>
+      {username && (
+        <Text style={styles.usernameDisplay}>
+          Username: {username}
+        </Text>
+      )}
+      <TextInput
+        style={styles.usernameInput}
+        placeholder="Enter your username"
+        value={username}
+        onChangeText={setUsername}
+        autoCapitalize="none"
+      />
       <FlatList
         data={ranks}
         keyExtractor={(item) => item.id}
@@ -181,6 +195,20 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingBottom: tokens.space.md,
+  },
+  usernameDisplay: {
+    fontSize: tokens.font.body.size,
+    color: tokens.color.text,
+    marginBottom: tokens.space.sm,
+  },
+  usernameInput: {
+    height: tokens.size.touchMin,
+    borderColor: tokens.color.border,
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingHorizontal: tokens.space.sm,
+    marginBottom: tokens.space.md,
+    width: '100%',
   },
   confirmContainer: {
     paddingVertical: tokens.space.md,

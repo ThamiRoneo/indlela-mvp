@@ -71,7 +71,8 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: tokens.font.caption.size, color: tokens.color.textSecondary, marginTop: 2 },
   actionAvatar: {
     padding: 4,
-    borderRadius: 8,
+    borderRadius: tokens.size.touchMin / 2,
+    overflow: 'hidden',
     backgroundColor: '#f8f9fa',
     minWidth: tokens.size.touchMin,
     minHeight: tokens.size.touchMin,
