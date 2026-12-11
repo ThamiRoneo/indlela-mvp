@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
 import {
   AlertCircle,
@@ -30,13 +31,15 @@ type JobDetailsProps = {
 };
 
 export default function JobDetails({ jobId: jobIdProp, navigation }: JobDetailsProps) {
+  const { id: routeId } = useLocalSearchParams<{ id?: string | string[] }>();
+  const jobId = jobIdProp ?? (Array.isArray(routeId) ? routeId[0] : routeId);
   const [job, setJob] = useState<JobFeedItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
 
   const load = useCallback(async () => {
-    if (!jobIdProp) {
+    if (!jobId) {
       setLoading(false);
       return;
     }
@@ -46,7 +49,7 @@ export default function JobDetails({ jobId: jobIdProp, navigation }: JobDetailsP
       const state = await NetInfo.fetch();
       setOffline(!state.isConnected);
 
-      const { data, error: detailsError } = await viewJobDetails(jobIdProp);
+      const { data, error: detailsError } = await viewJobDetails(jobId);
       if (detailsError) {
         setError(detailsError);
         setLoading(false);
@@ -58,19 +61,31 @@ export default function JobDetails({ jobId: jobIdProp, navigation }: JobDetailsP
       setError(messages.jobs.detailsError);
       setLoading(false);
     }
-  }, [jobIdProp]);
+  }, [jobId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 
+  const goBack = () => {
+    if (navigation?.goBack) {
+      navigation.goBack();
+      return;
+    }
+    if (navigation?.navigate) {
+      navigation.navigate('index');
+      return;
+    }
+    router.back();
+  };
+
   if (loading) {
     return (
       <View style={styles.container}>
         <TopAppBar
           title="Job details"
-          onBack={() => navigation?.goBack?.() || navigation?.navigate?.('index')}
+          onBack={goBack}
           actionLabel="👤"
         />
         <View style={styles.loadingContainer}>
@@ -87,7 +102,7 @@ export default function JobDetails({ jobId: jobIdProp, navigation }: JobDetailsP
       <View style={styles.container}>
         <TopAppBar
           title="Job details"
-          onBack={() => navigation?.goBack?.() || navigation?.navigate?.('index')}
+          onBack={goBack}
           actionLabel="👤"
         />
         <EmptyState
@@ -109,7 +124,7 @@ export default function JobDetails({ jobId: jobIdProp, navigation }: JobDetailsP
       <View style={styles.container}>
         <TopAppBar
           title="Job details"
-          onBack={() => navigation?.goBack?.() || navigation?.navigate?.('index')}
+          onBack={goBack}
           actionLabel="👤"
         />
         <EmptyState text={messages.jobs.empty} />
@@ -124,7 +139,7 @@ export default function JobDetails({ jobId: jobIdProp, navigation }: JobDetailsP
       <TopAppBar
         title="Job details"
         subtitle={job.title}
-        onBack={() => navigation?.goBack?.() || navigation?.navigate?.('index')}
+        onBack={goBack}
         actionLabel="👤"
       />
 
@@ -159,8 +174,9 @@ export default function JobDetails({ jobId: jobIdProp, navigation }: JobDetailsP
             <View style={styles.headerCol}>
               <Text style={styles.colLabel}>Wage</Text>
               <Text style={styles.wageValue}>
-                R{job.wage_zar != null ? job.wage_zar : '0'}
-                {job.wage_zar != null && job.wage_zar < 1000 ? '/day' : '/month'}
+                {job.wage_zar != null
+                  ? `R${job.wage_zar}${job.wage_zar < 1000 ? '/day' : '/month'}`
+                  : messages.jobs.wageUnknown}
               </Text>
             </View>
             <View style={styles.headerCol}>
@@ -168,7 +184,7 @@ export default function JobDetails({ jobId: jobIdProp, navigation }: JobDetailsP
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <MapPin size={14} color="#5f6368" strokeWidth={2} style={{ marginRight: 4 }} />
                 <Text style={styles.locationValue}>
-                  {job.location || 'Rustenburg CBD'}
+                  {job.location || messages.jobs.locationUnknown}
                 </Text>
               </View>
             </View>
@@ -189,13 +205,15 @@ export default function JobDetails({ jobId: jobIdProp, navigation }: JobDetailsP
 
           <View style={styles.breakdownRow}>
             <Text style={styles.breakdownLabel}>Nearest rank</Text>
-            <Text style={styles.breakdownValue}>Rustenburg Taxi Rank</Text>
+            <Text style={styles.breakdownValue}>
+              {job.rank_id ? 'Your selected rank' : messages.jobs.rankUnknown}
+            </Text>
           </View>
 
           <View style={styles.breakdownRow}>
             <Text style={styles.breakdownLabel}>Route</Text>
             <Text style={styles.breakdownValue}>
-              {job.route_id ? `Rustenburg ⮞ ${job.location || 'Rustenburg CBD (local)'}` : 'Rustenburg ⮞ Local'}
+              {job.route_id ? job.location || messages.jobs.locationUnknown : messages.jobs.routeUnknown}
             </Text>
           </View>
 
@@ -207,6 +225,13 @@ export default function JobDetails({ jobId: jobIdProp, navigation }: JobDetailsP
               <Text style={styles.transportUnknownValue}>{messages.jobs.transportUnknown}</Text>
             )}
           </View>
+
+          {job.demoTransportEstimate && (
+            <View style={styles.breakdownRow}>
+              <Text style={styles.breakdownLabel}>Estimate type</Text>
+              <Text style={styles.staleValue}>Demo estimate — not a reported fare</Text>
+            </View>
+          )}
 
           {job.fareSource && (
             <View style={styles.breakdownRow}>
@@ -232,9 +257,13 @@ export default function JobDetails({ jobId: jobIdProp, navigation }: JobDetailsP
           <View style={styles.calcBox}>
             <View style={styles.calcLeft}>
               <Text style={styles.calcLabel}>Your Take-Home Calculation</Text>
-              <Text style={styles.calcFormula}>
-                Wage (R{job.wage_zar || 0}) - Commute ({job.transportCost != null ? `R${job.transportCost}` : 'R0'})
-              </Text>
+              {job.wage_zar != null && job.transportCost != null ? (
+                <Text style={styles.calcFormula}>
+                  Wage (R{job.wage_zar}) - Commute (R{job.transportCost})
+                </Text>
+              ) : (
+                <Text style={styles.calcFormula}>{messages.jobs.netGainUnknown}</Text>
+              )}
             </View>
             <View style={styles.calcRight}>
               <Text style={styles.netGainLabel}>Net gain</Text>

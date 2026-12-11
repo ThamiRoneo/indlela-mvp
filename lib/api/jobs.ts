@@ -18,13 +18,23 @@ export interface JobFeedItem {
   fareSource?: string;
   stale?: boolean;
   daysAgo?: number;
+  demoTransportEstimate?: boolean;
 }
 
 type FareInfo = { amount: number; created_at: string; source: string };
 
+// UI-only demo estimate. Keep this out of fare_reports so it cannot appear as community data.
+const JOHANNESBURG_DEMO_ONE_WAY_ESTIMATE_ZAR = 50;
+const JOHANNESBURG_DEMO_RETURN_ESTIMATE_ZAR = JOHANNESBURG_DEMO_ONE_WAY_ESTIMATE_ZAR * 2;
+
 async function jobToFeedItem(j: any, fareMap: Record<string, FareInfo>): Promise<JobFeedItem> {
   const fare = j.route_id ? fareMap[j.route_id] : undefined;
-  const transportCost = fare != null ? fare.amount * 2 : null;
+  const isJohannesburgDemo = fare == null && /johannesburg/i.test(j.location ?? '');
+  const transportCost = fare != null
+    ? fare.amount * 2
+    : isJohannesburgDemo
+      ? JOHANNESBURG_DEMO_RETURN_ESTIMATE_ZAR
+      : null;
   const wage = j.wage_zar ?? null;
   const netGain = wage != null && transportCost != null ? wage - transportCost : null;
   return {
@@ -45,7 +55,9 @@ async function jobToFeedItem(j: any, fareMap: Record<string, FareInfo>): Promise
           stale: isStale(fare.created_at),
           daysAgo: daysAgo(fare.created_at),
         }
-      : {}),
+      : {
+          demoTransportEstimate: isJohannesburgDemo,
+        }),
   };
 }
 

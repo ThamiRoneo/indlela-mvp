@@ -28,6 +28,7 @@ const YUBHUB_JOB = 'https://api.yubhub.co/stats/job';
 const DEFAULT_LOCATION = 'Rustenburg';
 const DEFAULT_COUNTRY = 'ZA';
 const RUSTENBURG_RANK = 'Rustenburg Taxi Rank';
+const JOHANNESBURG_RANK = 'Johannesburg Park Station Taxi Rank';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
@@ -115,6 +116,7 @@ serve(async (req: Request) => {
     const baseJobs = (search?.data?.jobs ?? search?.jobs ?? []).slice(0, limit);
     const ranks = ranksResult.data ?? [];
     const rustenburgRankId = ranks.find((r) => r.name?.toLowerCase() === RUSTENBURG_RANK.toLowerCase())?.id ?? null;
+    const johannesburgRankId = ranks.find((r) => r.name?.toLowerCase() === JOHANNESBURG_RANK.toLowerCase())?.id ?? null;
 
     const fullJobs = await Promise.all(
       baseJobs.map(async (job) => {
@@ -129,7 +131,11 @@ serve(async (req: Request) => {
 
     for (const job of fullJobs) {
       const jobLocation = (job.location ?? job.city_display ?? job.address_locality ?? '').toLowerCase();
-      const rankId = jobLocation.includes('rustenburg') ? rustenburgRankId : null;
+      const rankId = jobLocation.includes('johannesburg')
+        ? johannesburgRankId
+        : jobLocation.includes('rustenburg')
+          ? rustenburgRankId
+          : null;
       const row = mapYubHubJobToJobListing(job, { rankId });
       if (row) {
         rows.push(row);

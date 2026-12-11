@@ -18,6 +18,7 @@ type CardProps = {
   staleness?: string;
   isStale?: boolean;
   statusText?: string;
+  demoTransportEstimate?: boolean;
   onVerify?: () => void;
   onPress?: () => void;
 };
@@ -36,6 +37,7 @@ export const Card = ({
   staleness,
   isStale,
   statusText,
+  demoTransportEstimate,
   onVerify,
   onPress,
 }: CardProps) => {
@@ -63,16 +65,19 @@ export const Card = ({
         <View style={styles.jobGrid}>
           <View style={styles.jobCol}>
             <Text style={styles.colLabel}>Wage:</Text>
-            {wage != null && (
-              <Text style={styles.wage}>
-                R{wage}{wage < 1000 ? '/day' : ''}
-              </Text>
-            )}
+            <Text style={styles.wage}>
+              {wage != null ? `R${wage}${wage < 1000 ? '/day' : ''}` : messages.jobs.wageUnknown}
+            </Text>
           </View>
           <View style={styles.jobCol}>
             <Text style={styles.colLabel}>Transport cost:</Text>
             {transportCost != null ? (
-              <Text style={styles.transport}>R{transportCost}</Text>
+              <View>
+                <Text style={styles.transport}>R{transportCost}{demoTransportEstimate ? ' estimate' : ''}</Text>
+                {demoTransportEstimate && (
+                  <Text style={styles.demoLabel}>Demo estimate — not a reported fare</Text>
+                )}
+              </View>
             ) : (
               <Text style={styles.transport}>{messages.jobs.transportUnknown}</Text>
             )}
@@ -152,6 +157,7 @@ const styles = StyleSheet.create({
   company: { fontSize: tokens.font.body.size, color: tokens.color.textSecondary },
   wage: { fontSize: tokens.font.body.size, fontWeight: '600' },
   transport: { fontSize: tokens.font.caption.size, color: tokens.color.textSecondary },
+  demoLabel: { fontSize: 10, color: tokens.color.warning, marginTop: 2 },
   netGain: { fontSize: tokens.font.body.size, fontWeight: '600' },
   statusRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
   staleIcon: { fontSize: 12, color: '#b06000' },

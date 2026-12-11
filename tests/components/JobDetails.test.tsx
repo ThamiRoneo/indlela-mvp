@@ -3,6 +3,12 @@ import React from 'react';
 import { TouchableOpacity } from '../../tests/mocks/react-native';
 import NetInfo from '@react-native-community/netinfo';
 
+jest.mock('expo-router', () => ({
+  router: { back: jest.fn(), push: jest.fn() },
+  useLocalSearchParams: jest.fn(() => ({})),
+}));
+const mockUseLocalSearchParams = jest.requireMock('expo-router').useLocalSearchParams as jest.Mock;
+
 jest.mock('../../lib/supabase', () => {
   const { SupabaseClient } = jest.requireMock('../../tests/mocks/supabase');
   return { supabase: SupabaseClient };
@@ -61,6 +67,7 @@ describe('T-S8 Job Details', () => {
     (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
     (supabase.auth.getUser as jest.Mock).mockResolvedValue({ data: { user: { id: 'u1' } } });
     (viewJobDetails as jest.Mock).mockResolvedValue({ data: null, error: null });
+    mockUseLocalSearchParams.mockReturnValue({});
     (supabase.from as jest.Mock).mockReturnValue(
       chainQuery({ data: { nearest_rank_id: 'r1', weekly_transport_budget: null }, error: null }),
     );
@@ -81,6 +88,34 @@ describe('T-S8 Job Details', () => {
     expect(json).toContain('Rustenburg Taxi Rank'); // fare source
   });
 
+  it('labels the Johannesburg UI-only return estimate and leaves missing wage/net gain unknown', async () => {
+    (viewJobDetails as jest.Mock).mockResolvedValue({
+      data: {
+        ...job,
+        title: 'Johannesburg Marketeer',
+        company: 'Red Bull',
+        wage_zar: null,
+        location: 'Johannesburg, South Africa',
+        transportCost: 100,
+        netGain: null,
+        fareSource: undefined,
+        demoTransportEstimate: true,
+      },
+      error: null,
+    });
+
+    const tree = mount(<JobDetails jobId="job-demo" />);
+    await flush();
+
+    const json = toJson(tree);
+    expect(json).toContain('100');
+    expect(json).toContain(' (return)');
+    expect(json).toContain('Demo estimate — not a reported fare');
+    expect(json).toContain(messages.jobs.wageUnknown);
+    expect(json).toContain(messages.jobs.netGainUnknown);
+    expect(json).not.toContain('Fare source');
+  });
+
   it('T-S8-2: error shows details error message plus Retry', async () => {
     (viewJobDetails as jest.Mock).mockResolvedValue({ data: null, error: messages.jobs.detailsError });
 
@@ -89,6 +124,44 @@ describe('T-S8 Job Details', () => {
 
     expect(toJson(tree)).toContain(messages.jobs.detailsError);
     expect(toJson(tree)).toContain('Retry');
+  });
+
+  it('keeps missing wage, location, rank, route and fare values unknown', async () => {
+    (viewJobDetails as jest.Mock).mockResolvedValue({
+      data: {
+        ...job,
+        wage_zar: null,
+        location: null,
+        rank_id: null,
+        route_id: null,
+        transportCost: null,
+        netGain: null,
+        fareSource: undefined,
+      },
+      error: null,
+    });
+
+    const tree = mount(<JobDetails jobId="j1" />);
+    await flush();
+
+    const json = toJson(tree);
+    expect(json).toContain('Wage not provided');
+    expect(json).toContain('Location not provided');
+    expect(json).toContain('Nearest rank not available');
+    expect(json).toContain('Route not available');
+    expect(json).not.toContain('R0');
+    expect(json).not.toContain('Rustenburg');
+  });
+
+  it('loads the job id from the Expo Router route parameter', async () => {
+    mockUseLocalSearchParams.mockReturnValue({ id: 'route-job-42' });
+    (viewJobDetails as jest.Mock).mockResolvedValue({ data: job, error: null });
+
+    const tree = mount(<JobDetails />);
+    await flush();
+
+    expect(viewJobDetails).toHaveBeenCalledWith('route-job-42');
+    expect(toJson(tree)).toContain('Retail Assistant');
   });
 
   it('T-S8-3: offline → transport cost flagged unknown if fare stale/unknown', async () => {

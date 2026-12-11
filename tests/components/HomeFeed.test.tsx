@@ -219,4 +219,44 @@ describe('T-US6 / T-S7 Home Feed', () => {
     expect(json).toContain('Warehouse Packer');
     expect(json).toContain('Retail Assistant');
   });
+
+  it('labels Johannesburg UI-only transport estimates and keeps the wage unknown', async () => {
+    (viewJobFeed as jest.Mock).mockResolvedValue({
+      data: [{
+        id: 'job-demo',
+        title: 'Johannesburg Marketeer',
+        company: 'Red Bull',
+        wage_zar: null,
+        transportCost: 100,
+        netGain: null,
+        demoTransportEstimate: true,
+      }],
+      error: null,
+    });
+
+    const tree = mount(<HomeFeed />);
+    await flush();
+
+    const json = toJson(tree);
+    expect(json).toContain('100');
+    expect(json).toContain(' estimate');
+    expect(json).toContain('Demo estimate — not a reported fare');
+    expect(json).toContain(messages.jobs.wageUnknown);
+    expect(json).not.toContain('NET GAIN');
+  });
+
+  it('opens the selected job details route from its card action', async () => {
+    (viewJobFeed as jest.Mock).mockResolvedValue({
+      data: [{ id: 'job-42', title: 'Johannesburg Marketeer', company: 'Red Bull', transportCost: 70, netGain: null }],
+      error: null,
+    });
+
+    const tree = mount(<HomeFeed />);
+    await flush();
+
+    const action = tree.root.findByProps({ accessibilityLabel: 'View details for Johannesburg Marketeer' });
+    act(() => { action.props.onPress(); });
+
+    expect(mockRouterPush).toHaveBeenCalledWith({ pathname: '/job/[id]', params: { id: 'job-42' } });
+  });
 });
