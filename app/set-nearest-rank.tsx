@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, FlatList, StyleSheet, TextInput } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
+import * as Location from 'expo-location';
 import { supabase } from '../lib/supabase';
 import { messages } from '../lib/messages';
 import { tokens } from '../theme/tokens';
@@ -22,6 +23,8 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
   const [username, setUsername] = useState<string>('');
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [locationMessage, setLocationMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const loadInitial = async () => {
@@ -67,6 +70,59 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
     }
   }, []);
 
+  const useMyLocation = useCallback(async () => {
+    setLocationLoading(true);
+    setLocationMessage(null);
+
+    const johannesburgFallback = ranks.find((rank) =>
+      /johannesburg/i.test(rank.name),
+    );
+
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== 'granted') {
+        if (johannesburgFallback) {
+          setSelectedRankId(johannesburgFallback.id);
+          setLocationMessage(`Location unavailable. Using the Johannesburg demo rank: ${johannesburgFallback.name}`);
+        } else {
+          setLocationMessage(messages.rank.locationPermissionDenied);
+        }
+        return;
+      }
+
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const { data, error: nearestRankError } = await supabase.functions.invoke('nearest-rank', {
+        body: { lat: position.coords.latitude, lon: position.coords.longitude },
+      });
+      if (nearestRankError) throw nearestRankError;
+
+      const matchedRank = ranks.find((rank) => rank.id === data?.nearest_rank_id);
+      if (!matchedRank) {
+        if (johannesburgFallback) {
+          setSelectedRankId(johannesburgFallback.id);
+          setLocationMessage(`No nearby rank matched. Using the Johannesburg demo rank: ${johannesburgFallback.name}`);
+        } else {
+          setLocationMessage(messages.rank.locationNoRank);
+        }
+        return;
+      }
+
+      setSelectedRankId(matchedRank.id);
+      setLocationMessage(messages.rank.locationSelected(matchedRank.name));
+    } catch {
+      if (johannesburgFallback) {
+        setSelectedRankId(johannesburgFallback.id);
+        setLocationMessage(`Location discovery unavailable. Using the Johannesburg demo rank: ${johannesburgFallback.name}`);
+      } else {
+        setLocationMessage(messages.rank.locationError);
+      }
+    } finally {
+      setLocationLoading(false);
+    }
+  }, [ranks]);
+
   const handleConfirm = useCallback(async () => {
     if (!selectedRankId) return;
     const { data: { user } } = await supabase.auth.getUser();
@@ -99,7 +155,7 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
           <Text style={styles.offlineText}>{messages.rank.offline}</Text>
         </View>
         <Text style={styles.instructions}>
-          Choose the taxi rank closest to you so we can show fares from your rank.
+          Choose the taxi rank closest to you or use your location to find a nearby rank.
         </Text>
         <EmptyState text={messages.rank.offline} actionLabel="Retry" onAction={loadRanks} />
       </View>
@@ -111,7 +167,7 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
       <View style={styles.container}>
         <TopAppBar title="Set your nearest rank" onBack={onBack} />
         <Text style={styles.instructions}>
-          Choose the taxi rank closest to you so we can show fares from your rank.
+          Choose the taxi rank closest to you or use your location to find a nearby rank.
         </Text>
         <EmptyState text={error} actionLabel="Retry" onAction={loadRanks} />
       </View>
@@ -123,7 +179,7 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
       <View style={styles.container}>
         <TopAppBar title="Set your nearest rank" onBack={onBack} />
         <Text style={styles.instructions}>
-          Choose the taxi rank closest to you so we can show fares from your rank.
+          Choose the taxi rank closest to you or use your location to find a nearby rank.
         </Text>
         <EmptyState text={messages.rank.empty} actionLabel="Retry" onAction={loadRanks} />
       </View>
@@ -160,6 +216,20 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
           />
         )}
       />
+      <View style={styles.locationContainer}>
+        <Button
+          variant="secondary"
+          loading={locationLoading}
+          disabled={locationLoading}
+          onPress={useMyLocation}
+        >
+          Use my location
+        </Button>
+        <Text style={styles.locationPrivacy}>
+          Your location is used to find a nearby rank and is not saved by this screen.
+        </Text>
+        {locationMessage && <Text style={styles.locationMessage}>{locationMessage}</Text>}
+      </View>
       <View style={styles.confirmContainer}>
         <Button
           variant="primary"
@@ -209,6 +279,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space.sm,
     marginBottom: tokens.space.md,
     width: '100%',
+  },
+  locationContainer: {
+    gap: tokens.space.xs,
+    paddingTop: tokens.space.sm,
+  },
+  locationPrivacy: {
+    fontSize: tokens.font.caption.size,
+    color: tokens.color.textSecondary,
+  },
+  locationMessage: {
+    fontSize: tokens.font.caption.size,
+    color: tokens.color.text,
   },
   confirmContainer: {
     paddingVertical: tokens.space.md,

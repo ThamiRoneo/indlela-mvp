@@ -39,6 +39,21 @@ describe('YubHub job mapping', () => {
     });
   });
 
+  it('preserves missing Johannesburg salary as unknown', () => {
+    const row = mapYubHubJobToJobListing(
+      {
+        id: 'red-bull-2027',
+        title: '2027 Red Bull Student Marketeer - Johannesburg',
+        company: 'Red Bull',
+        location: 'Johannesburg, South Africa',
+      },
+      { rankId: 'johannesburg-rank-id' },
+    );
+
+    expect(row?.wage_zar).toBeNull();
+    expect(row?.rank_id).toBe('johannesburg-rank-id');
+  });
+
   it('rejects jobs without id or title', () => {
     expect(mapYubHubJobToJobListing({ title: 'No id' })).toBeNull();
     expect(mapYubHubJobToJobListing({ id: 'x', title: ' ' })).toBeNull();

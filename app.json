@@ -35,6 +35,12 @@
         }
       ],
       "expo-image",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Indlela to use your location to find a nearby taxi rank."
+        }
+      ],
       "expo-web-browser"
     ],
     "experiments": {

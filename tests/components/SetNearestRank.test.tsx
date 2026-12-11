@@ -3,12 +3,21 @@ import React from 'react';
 import { TouchableOpacity } from '../../tests/mocks/react-native';
 import NetInfo from '@react-native-community/netinfo';
 
+jest.mock('expo-location', () => ({
+  Accuracy: { Balanced: 3 },
+  requestForegroundPermissionsAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
+}));
+const mockLocation = jest.requireMock('expo-location');
+
 jest.mock('../../lib/supabase', () => {
   const { SupabaseClient } = jest.requireMock('../../tests/mocks/supabase');
   return { supabase: SupabaseClient };
 });
 
 import SetNearestRank from '../../app/set-nearest-rank';
+import { Button } from '../../components/Button';
+import { ListItem } from '../../components/ListItem';
 import { supabase } from '../../lib/supabase';
 import { messages } from '../../lib/messages';
 
@@ -46,6 +55,9 @@ describe('T-US1 / T-S4 Set Nearest Rank', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
+    mockLocation.requestForegroundPermissionsAsync.mockResolvedValue({ status: 'granted' });
+    mockLocation.getCurrentPositionAsync.mockResolvedValue({ coords: { latitude: -26.2, longitude: 28.0 } });
+    (supabase.functions.invoke as jest.Mock).mockResolvedValue({ data: { nearest_rank_id: 'r2' }, error: null });
     (supabase.auth.getUser as jest.Mock).mockResolvedValue({
       data: { user: { id: 'u1' } },
     });
@@ -74,6 +86,49 @@ describe('T-US1 / T-S4 Set Nearest Rank', () => {
     await act(async () => {});
 
     expect(nav.navigate).toHaveBeenCalledWith('/(tabs)/index');
+  });
+
+  it('selects a matching nearest rank using the device location', async () => {
+    (supabase.from as jest.Mock).mockReturnValue(ranksQuery([
+      { id: 'r1', name: 'Rustenburg Taxi Rank' },
+      { id: 'r2', name: 'Johannesburg Park Station Taxi Rank' },
+    ]));
+
+    const tree = mount(<SetNearestRank navigation={nav as any} />);
+    await act(async () => {});
+
+    const useLocation = tree.root.findAllByType(Button)[0];
+    await act(async () => {
+      await useLocation.props.onPress();
+    });
+
+    expect(supabase.functions.invoke).toHaveBeenCalledWith('nearest-rank', {
+      body: { lat: -26.2, lon: 28.0 },
+    });
+    expect(tree.root.findAllByType(ListItem).find((item: any) => item.props.label.includes('Johannesburg'))?.props.state)
+      .toBe('selected');
+    expect(toJson(tree)).toContain('Johannesburg Park Station Taxi Rank');
+  });
+
+  it('uses the Johannesburg demo rank when location permission is denied', async () => {
+    mockLocation.requestForegroundPermissionsAsync.mockResolvedValue({ status: 'denied' });
+    (supabase.from as jest.Mock).mockReturnValue(ranksQuery([
+      { id: 'r1', name: 'Rustenburg Taxi Rank' },
+      { id: 'r2', name: 'Johannesburg Park Station Taxi Rank' },
+    ]));
+
+    const tree = mount(<SetNearestRank navigation={nav as any} />);
+    await act(async () => {});
+
+    const useLocation = tree.root.findAllByType(Button)[0];
+    await act(async () => {
+      await useLocation.props.onPress();
+    });
+
+    expect(supabase.functions.invoke).not.toHaveBeenCalled();
+    expect(tree.root.findAllByType(ListItem).find((item: any) => item.props.label.includes('Johannesburg'))?.props.state)
+      .toBe('selected');
+    expect(toJson(tree)).toContain('Johannesburg demo rank');
   });
 
   it('T-S4-1: empty → no ranks message + Retry', async () => {

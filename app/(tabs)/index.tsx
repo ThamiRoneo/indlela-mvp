@@ -243,7 +243,14 @@ export default function HomeFeed({ navigation }: HomeFeedProps = {}) {
                 wage={item.wage_zar ?? undefined}
                 transportCost={item.transportCost ?? undefined}
                 netGain={item.netGain ?? undefined}
-                onPress={() => navigation?.navigate?.('job/[id]', { id: item.id })}
+                demoTransportEstimate={item.demoTransportEstimate}
+                onPress={() => {
+                  if (navigation?.navigate) {
+                    navigation.navigate('job/[id]', { id: item.id });
+                    return;
+                  }
+                  router.push({ pathname: '/job/[id]', params: { id: item.id } });
+                }}
               />
             )}
           />
