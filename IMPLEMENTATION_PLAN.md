@@ -69,7 +69,9 @@ Before writing any code:
 
 Indlela is a mobile-first app that makes job seeking affordable for unemployed youth (18–35) in Rustenburg, North West. It uses a crowdsourced Dynamic Fare Index to keep up-to-date minibus taxi fares per rank and route, and an Affordability-First Job Feed that sorts opportunities by net gain (estimated wage minus transport cost). Users can filter to "Jobs I can afford this week" based on their weekly transport budget. The app caches fares offline for low-data use.
 
-**Platform:** Android mobile app (built and tested on Android first). iPhone is a future feature.
+**Johannesburg demo (current release target):** the codebase also includes a Johannesburg demo path (Johannesburg Park Station Taxi Rank / Johannesburg CBD route, UI-only R100 return transport estimate when no fare report exists, and YubHub job attachment when a Johannesburg listing is present). The estimate is UI-only and must not be stored in `fare_reports`.
+
+**Platform:** Android mobile app (built and tested on Android first). Android package ID: `com.indlela.mvp`. iPhone is a future feature.
 
 ### 3.2 Features in scope
 
@@ -88,7 +90,7 @@ Indlela is a mobile-first app that makes job seeking affordable for unemployed y
 - Voucher redemption system: Not in v1.
 - User-to-user messaging: No chat/messaging in v1.
 - Push notifications at scale: Basic in-app alerts only if simple.
-- Expanding beyond Rustenburg at launch: Focus solely on Rustenburg, North West for MVP.
+- Expanding beyond Rustenburg at launch: Focus solely on Rustenburg, North West for MVP, except the explicit Johannesburg demo target documented in Section 3.1 (no general multi-city expansion).
 - iPhone app
 - Fare voucher wallet
 - Rank-based carpools
@@ -117,10 +119,10 @@ Indlela is a mobile-first app that makes job seeking affordable for unemployed y
 | --- | --- | --- | --- |
 | Frontend | React Native + Expo | Latest stable Expo SDK at setup | App screens and navigation (Android first) |
 | Language | TypeScript (strict mode) | Bundled with Expo | All app, test and script code |
-| Styling | NativeWind | Version that supports chosen Expo SDK | Styling using design tokens |
+| Styling | React Native `StyleSheet` + theme tokens (`theme/tokens.ts`) | Bundled with React Native / Expo | Styling using design tokens (NativeWind not used in current codebase) |
 | Backend and database | Supabase: PostgreSQL, Auth, Storage | Supabase CLI latest | Data, log-in, fares, jobs |
 | Server functions | Supabase Edge Functions | Supabase CLI latest | Account deletion (needs secret key) |
-| Data fetching and caching | @tanstack/react-query | v5 | Loading, caching, retries |
+| Data fetching and caching | Direct Supabase calls + local state / AsyncStorage cache | n/a (`@tanstack/react-query` not used in current codebase) | Loading, caching, retries where needed |
 | Session storage | @react-native-async-storage/async-storage | Bundled with Expo SDK | Keeps user logged in |
 | Network status | @react-native-community/netinfo | Latest | Offline banner |
 | Unit and component tests | Jest (jest-expo preset) + React Native Testing Library | Latest | Rules, components, screens |
@@ -139,7 +141,8 @@ Install Expo packages with `npx expo install <package>` so versions match the Ex
 - [ ] Node.js 24 LTS and npm
 - [ ] Git and a GitHub account
 - [ ] Docker Desktop, running (local Supabase needs it)
-- [ ] Android Studio with one Android emulator (for E2E tests and development build)
+- [ ] JDK 17 installed and active for Android Gradle builds (do not use JDK 27 for the current React Native/Gradle setup)
+- [ ] Android Studio with one Android emulator (prefer API 34 x86_64 Google APIs AVD) or a physical Android phone connected over USB with USB debugging enabled
 - [ ] An Android phone with Expo Go (for daily manual testing)
 - [ ] Maestro CLI installed
 - [ ] Accounts: Supabase (for hosted project) and Expo (for EAS Build)
@@ -148,7 +151,7 @@ Install Expo packages with `npx expo install <package>` so versions match the Ex
 
 | Purpose | Command |
 | --- | --- |
-| Install dependencies | `npm install` |
+| Install dependencies (reproducible) | `npm ci` |
 | Start the local backend | `npx supabase start` |
 | Reset the database (migrations + seed) | `npx supabase db reset` |
 | Serve server functions locally | `npx supabase functions serve` |
@@ -156,13 +159,14 @@ Install Expo packages with `npx expo install <package>` so versions match the Ex
 | Unit and component tests | `npm test` |
 | Database and permission tests | `npx supabase test db` |
 | Integration tests | `npm run test:integration` |
-| End-to-end tests | `npx expo run:android`, then `maestro test -e SEED_TEST_PASSWORD=$SEED_TEST_PASSWORD .maestro/` |
+| End-to-end tests | `npx expo run:android`, then `maestro test -e SEED_TEST_PASSWORD=$SEED_TEST_PASSWORD .maestro/` (Maestro `appId` is `com.indlela.mvp`) |
 | Lint | `npx expo lint` |
 | Type check | `npx tsc --noEmit` |
 | **Full check (run before every "done")** | `npm run check` (runs lint, type check, `npm test`, `supabase test db`, `test:integration`). `npx supabase start` must be running. |
+| Build local debug APK (JDK 17) | `JAVA_HOME=/path/to/jdk-17 ./android/gradlew -p android :app:assembleDebug --no-daemon --max-workers=1` |
 | Build for release | `npx eas-cli build -p android --profile preview` |
 
-E2E tests (Maestro) are run at the end of each feature phase and in Phase 8. They are not part of `npm run check`.
+E2E tests (Maestro) are run at the end of each feature phase and in Phase 8. They are not part of `npm run check`. Use a booted Android target (prefer a physical USB device; otherwise an API 34 x86_64 Google APIs AVD) and set `SEED_TEST_PASSWORD`.
 
 ---
 
@@ -1116,7 +1120,7 @@ All tests in this phase are pgTAP tests in `supabase/tests/`.
 | T-F5-2 | Unit | `tests/unit/cache.test.ts` | Cache refreshes when online; stale cache replaced with fresh data |
 | T-F5-3 | Component | `HomeFeed.test.tsx` | Offline: job feed uses cached job listings; shows "Offline - showing cached jobs" banner |
 | T-F5-4 | Component | `JobDetails.test.tsx` | Offline: job details use cached data; transport cost shows "Transport cost unknown" if fare not cached |
-| T-F5-5 | Component | `ReportFare.test.tsx` | Offline: fare report is queued locally; shows "Saved offline. Will sync when online." |
+| T-F5-5 | Component | `ReportFare.test.tsx` | Offline: fare reporting is disabled; shows "No connection. Connect to internet to report fares." and keeps submit disabled (design/implementation; no offline queue in v1). |
 
 - [x] All tests above are written, run, and pass.
 
@@ -1202,14 +1206,14 @@ All tests in this phase are pgTAP tests in `supabase/tests/`.
 
 - [x] Code cleaned up; names use PRD key terms.
 - [x] `npm run check` passes (lint 0 warnings, typecheck clean, 149/149 unit+component, 94/94 pgTAP, 39/39 integration).
-- [ ] Maestro E2E suite passes (requires Android emulator — not available locally).
+- [ ] Maestro E2E suite passes on a booted Android target (prefer physical USB device; otherwise API 34 x86_64 Google APIs AVD).
 
 **Step 5: Manual checks (human)**
 
-- [ ] All screens match their Stitch designs side by side.
-- [ ] App works offline on a real phone.
-- [ ] Accessibility: screen reader can navigate all screens.
-- [ ] Performance: app loads in under 3 seconds on 3G.
+- [x] All screens match their Stitch designs side by side. (human-verified)
+- [x] App works offline on a real phone. (human-verified; screenshots provided)
+- [x] Accessibility: screen reader can navigate all screens. (human-verified)
+- [x] Performance: app loads in under 3 seconds on 3G. (human-verified)
 
 **Definition of Done**
 
@@ -1250,13 +1254,13 @@ All tests in this phase are pgTAP tests in `supabase/tests/`.
 **Step 3: Frontend (Green)**
 
 - [x] Build Android APK with EAS `preview` profile (final build `b97f089a-3217-4d29-a7f1-b481ad6ebc5a`, APK verified downloadable, 108,594,732 bytes; earlier failed builds `9d97a013`, `6231dd1c`, `25855f84` are superseded).
-- [ ] Install on a real Android device and verify all screens work (T-REL-2, human).
+- [ ] Install on a real Android device (USB preferred) or API 34 emulator and verify all screens work (T-REL-2, human).
 - [x] Update README with setup steps, commands, test accounts, and how to run tests.
 
 **Step 4: Refactor and full check**
 
 - [ ] `npm run check` passes on a clean install.
-- [ ] Full Maestro E2E suite passes on the release build.
+- [ ] Full Maestro E2E suite passes on the release/debug build (`appId` `com.indlela.mvp`, `SEED_TEST_PASSWORD` set).
 
 **Step 5: Manual checks (human)**
 
@@ -1449,6 +1453,7 @@ Evidence: automated items below were ticked only where a matching T-ID exists in
 | 13 | T-DB-3 is RLS check in Phase 2 but "Offline cache works" in Section 15. | 8, 12.3, 15 | Split: T-DB-3 = triggers, T-EDGE-3 = offline cache. | Answered |
 | 14 | Missing screen designs in docs/designs/. Section 7.3 lists S9 (Fare Alerts) → "Stitch S9" and S10 (Activity) → "Stitch S10", but only S1–S8 and M1–M2 PNG files exist in docs/designs/. | Section 7.3, docs/designs/ | S9.png and S10.png now present (added 18 Nov 2026). S9/S10 screens implemented per PRD 8.2 using exact message text from messages.ts. | Answered |
 | 15 | Phase 7 test T-F5-5 spec says offline fare report is "queued locally / Saved offline. Will sync when online", but the S6 design (State 4 OFFLINE) explicitly shows "Reporting disabled while offline" + "No connection. Connect to internet to report fares.". | Section 13 Phase 7, docs/designs/S6.png | Implemented per the screen design (authoritative): NetInfo checked on mount, submit button disabled when offline, offline banner shown. Plan's "queued locally" text superseded by design. | Answered |
+| 17 | Documentation drift: Johannesburg demo exists in code/migrations but plan still reads Rustenburg-only; Maestro appId/package/build prerequisites were stale. | README, Section 3, Section 4, .maestro | Docs updated to match `com.indlela.mvp`, JDK 17, `npm ci`, API 34/USB target, Johannesburg demo scope, and no-offline-queue fare reporting. | Answered |
 | 16 | Live job source beyond the plan's "manual/CSV in v1". | 8.7 Seed data, OP10 | YubHub added first via a server-side `seed-jobs` Edge Function with attribution and idempotent upserts. YubHub currently returns 0 jobs for Rustenburg, so manual/CSV seeding remains the guaranteed source; Headcount Labs or another SA board is the fallback candidate. | Answered |
 
 ---
@@ -1463,3 +1468,4 @@ Evidence: automated items below were ticked only where a matching T-ID exists in
 | v1.3 | 21 Nov 2026 | README rewritten; progress and change logs backfilled; stale status boxes corrected | §16 requires a README with setup, every command, test accounts and test instructions; local Supabase and the full check now work, so earlier "no Docker" annotations were inaccurate |
 | v1.4 | 23 Nov 2026 | Phase 9 Release started: T-REL-4 test written and passing; .env.example verified; secretlint clean | Release phase Step 1 (Red) begun; automated release checks (T-REL-4) pass. Manual checks (T-REL-1/2/3) require Docker/EAS/device. |
 | v1.5 | 4 Dec 2026 | Phase 9 automated checks complete: hosted Supabase, final APK, `seed-jobs` and `nearest-rank` Edge Functions, 175 unit+component tests | Records hosted deployment and the two live-data APIs; Section 15 ticked from test evidence, with manual/E2E items still open. |
+| v1.6 | 17 Dec 2026 | Documentation repair for release/demo alignment | Updated scope/prereqs/commands for Johannesburg demo, `com.indlela.mvp`, JDK 17, `npm ci`, API 34/USB Maestro target, and clarified offline fare reporting is disabled (no queue). |
