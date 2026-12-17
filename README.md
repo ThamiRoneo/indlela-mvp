@@ -4,25 +4,25 @@ Android-first job-seeker MVP: fares by taxi rank, an affordability-first job fee
 
 - Product requirements: [`docs/PRD.md`](docs/PRD.md)
 - Build plan and acceptance checks: [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md)
+- Android package / application ID: `com.indlela.mvp` (from [`app.json`](app.json))
 
 ## Prerequisites
-
-From `IMPLEMENTATION_PLAN.md` §4.2:
 
 - Node.js 24 LTS and npm
 - Git and a GitHub account
 - Docker Desktop, running (local Supabase needs it)
-- Android Studio with one Android emulator (E2E tests and development build)
-- An Android phone with Expo Go (daily manual testing)
+- JDK 17 for local Android Gradle builds (`Unsupported class file major version ...` means the wrong JDK is active)
+- Android Studio with one Android emulator (prefer an API 34 x86_64 Google APIs AVD) or a physical Android phone connected over USB with USB debugging enabled
+- An Android phone with Expo Go for daily manual testing
 - Maestro CLI
 - Accounts: Supabase and Expo (for EAS Build)
 
 ## Setup
 
-1. Install dependencies:
+1. Install dependencies (reproducible):
 
    ```bash
-   npm install
+   npm ci
    ```
 
 2. Create your local environment file. `.env` is gitignored and never committed:
@@ -49,7 +49,7 @@ From `IMPLEMENTATION_PLAN.md` §4.2:
    | `SUPABASE_SERVICE_ROLE_KEY` | The `service_role` / secret key from `supabase status` — scripts and tests only |
    | `SEED_TEST_PASSWORD` | A test-only password you choose |
 
-   Migrations `0001`–`0005` (schema, RLS, triggers, seed data, storage) are applied by `supabase start`. Only variables starting with `EXPO_PUBLIC_` may be imported by `app/`, `components/` or `lib/`.
+   Migrations `0001`–`0005` and later migrations (schema, RLS, triggers, seed data, storage, demo rank/route) are applied by `supabase start` / `supabase db reset`. Only variables starting with `EXPO_PUBLIC_` may be imported by `app/`, `components/` or `lib/`.
 
 5. Seed the private Storage buckets (idempotent; safe to re-run):
 
@@ -63,13 +63,24 @@ From `IMPLEMENTATION_PLAN.md` §4.2:
    npx expo start
    ```
 
-## Commands
+## Android build (local debug APK)
 
-From `IMPLEMENTATION_PLAN.md` §4.3:
+Use JDK 17. Example:
+
+```bash
+JAVA_HOME=/path/to/jdk-17 \
+./android/gradlew -p android :app:assembleDebug --no-daemon --max-workers=1
+```
+
+The APK is written to `android/app/build/outputs/apk/debug/`.
+
+For E2E on Android, prefer a physical USB Android device. If using an emulator, prefer a fresh API 34 x86_64 Google APIs AVD; avoid unstable images that never complete boot.
+
+## Commands
 
 | Purpose | Command |
 | --- | --- |
-| Install dependencies | `npm install` |
+| Install dependencies (reproducible) | `npm ci` |
 | Start the local backend | `npx supabase start` |
 | Reset the database (migrations + seed) | `npx supabase db reset` |
 | Serve server functions locally | `npx supabase functions serve` |
@@ -99,6 +110,7 @@ From `IMPLEMENTATION_PLAN.md` §4.3:
 - Defaults `location=Rustenburg`, `country=ZA`, `keywords=<location>`, `limit=30`.
 - YubHub requires attribution: **Data by YubHub (https://yubhub.co)**. Seeded descriptions include it.
 - YubHub currently may return `0` jobs for Rustenburg; the endpoint still succeeds with `seeded: 0`.
+- When a Johannesburg YubHub listing is present, migration `20261211095104_add_johannesburg_demo_rank.sql` can attach it to the Johannesburg demo rank/route.
 
 ```bash
 SUPABASE_URL=http://127.0.0.1:54321 \
@@ -143,6 +155,15 @@ curl -X POST https://<project-ref>.supabase.co/functions/v1/nearest-rank \
 
 Deploy with `supabase functions deploy nearest-rank`.
 
+## Johannesburg demo
+
+The Johannesburg demo is supported by code and migration, but it depends on a live/seeded Johannesburg listing being available.
+
+- Migration: `supabase/migrations/20261211095104_add_johannesburg_demo_rank.sql` creates `Johannesburg Park Station Taxi Rank` and `Johannesburg CBD` route, and attaches an existing Johannesburg job listing when present.
+- UI estimate: `lib/api/jobs.ts` applies a **UI-only** R100 return transport estimate (R50 one-way x2) for Johannesburg jobs when no fare report exists. This is intentionally **not** written to `fare_reports`.
+- Nearest-rank screen: location discovery can fall back to the Johannesburg demo rank when appropriate.
+- To demo end to end, ensure the Johannesburg job listing exists (seed-jobs/import path), run migrations, then use the app on a device/emulator with the correct `EXPO_PUBLIC_SUPABASE_URL`.
+
 ## How to run tests
 
 ```bash
@@ -152,16 +173,30 @@ npm run test:integration  # Jest + supabase-js against local Supabase
 npm run check             # all of the above, plus lint and typecheck
 ```
 
-E2E tests are separate from `npm run check`:
+## End-to-end (Maestro)
+
+Maestro flows use Android package `com.indlela.mvp` (see `.maestro/*.yaml`).
 
 ```bash
 npx expo run:android
 maestro test -e SEED_TEST_PASSWORD=$SEED_TEST_PASSWORD .maestro/
 ```
 
-The flows are `00_launch.yaml`, `01_onboarding.yaml`, `02_fare_report.yaml`, `03_job_feed.yaml` and `04_offline.yaml`. They need a running Android emulator.
+Notes:
+- Requires a booted Android target (prefer physical USB device; otherwise API 34 x86_64 Google APIs AVD).
+- The flows are `00_launch.yaml`, `01_onboarding.yaml`, `02_fare_report.yaml`, `03_job_feed.yaml` and `04_offline.yaml`.
+- `02_fare_report.yaml` targets the Johannesburg Park Station demo route.
+- Ensure the test account exists and `SEED_TEST_PASSWORD` matches.
+
+## Offline behavior
+
+- Fares and jobs are cached locally (AsyncStorage) and can be shown when offline.
+- Stale fares are flagged.
+- Fare reporting is **disabled while offline** (the app shows an offline/no-connection message and does not queue reports).
 
 ## Security notes
 
 - Real keys live only in `.env`, which is gitignored. A secretlint scan (`npx secretlint "**/*"`) must find none in the repository.
-- Storage buckets `avatars` and `posts` are private. The app reads objects through signed URLs; all writes go through service-role scripts.
+- Never commit `SUPABASE_SERVICE_ROLE_KEY`, real access tokens, or personal `.env` files.
+- Never paste passwords or secrets into issues or commits.
+- Rotate any secret that is ever exposed.

@@ -1,4 +1,4 @@
-appId: "indlela-mvp"
+appId: "com.indlela.mvp"
 
 - launchApp:
     clearState: true
