@@ -9,7 +9,7 @@ const mockUseLocalSearchParams = jest.requireMock('expo-router').useLocalSearchP
 
 jest.mock('../../lib/api/jobs', () => {
   const m = jest.requireMock('../../tests/mocks/jobs-api');
-  return { loadJob: m.loadJob, viewJobDetails: m.viewJobDetails, submitApplication: m.submitApplication };
+  return { loadJob: m.loadJob };
 });
 
 import JobDetails from '../../app/job/[id]';
@@ -102,13 +102,15 @@ describe('T-S8 Job Details', () => {
     expect(toJson(tree)).toContain('Retail Assistant');
   });
 
-  it('T-S8-3: offline cached provenance shows banner and transport unknown when missing', async () => {
+  it('T-S8-3: cached provenance shows banner and renders cached job data', async () => {
     (loadJob as jest.Mock).mockResolvedValue({ ok: true, source: 'cache', job: { ...job, transportCost: null, netGain: null } });
     const tree = mount(<JobDetails jobId="j1" />);
     await flush();
     const json = toJson(tree);
     expect(json).toContain('Offline — displaying cached job details');
     expect(json).toContain(messages.jobs.transportUnknown);
+    expect(json).toContain('Retail Assistant');
+    expect(json).toContain('Shoprite');
   });
 
   it('T-F5-4/T-S8-4: live result does not show cached banner even if transport unknown', async () => {
@@ -117,6 +119,16 @@ describe('T-S8 Job Details', () => {
     await flush();
     const json = toJson(tree);
     expect(json).toContain(messages.jobs.transportUnknown);
+    expect(json).not.toContain('Offline — displaying cached job details');
+  });
+
+  it('T-S8-2b: not_found shows clear error state with Retry and no cached banner', async () => {
+    (loadJob as jest.Mock).mockResolvedValue({ ok: false, reason: 'not_found', message: messages.jobs.detailsError });
+    const tree = mount(<JobDetails jobId="missing" />);
+    await flush();
+    const json = toJson(tree);
+    expect(json).toContain(messages.jobs.detailsError);
+    expect(json).toContain('Retry');
     expect(json).not.toContain('Offline — displaying cached job details');
   });
 });

@@ -166,4 +166,16 @@ describe('JobFeed module (loadJobFeed)', () => {
     const result = await feed.loadJob('j1');
     expect(result).toEqual({ ok: false, reason: 'load_error', message: expect.any(String) });
   });
+
+  it('loadJob warms shared cache on live success', async () => {
+    const cache = makeCache({ jobs: [{ id: 'old', title: 'Old', company: 'C', wage_zar: 1, location: 'X', description: null, source_url: null, rank_id: null, route_id: null, transportCost: null, netGain: null, demoTransportEstimate: false }], cachedAt: 1 });
+    const feed = createJobFeed({
+      repo: makeJobsRepo({ getJob: async () => ({ id: 'j1', title: 'Job', company: 'Co', wage_zar: 100, location: 'Rustenburg', description: null, source_url: null, rank_id: 'r1', route_id: 'route-1' }), listFaresForRankAndRoute: async () => [{ route_id: 'route-1', amount_zar: 10, created_at: '2026-02-28T00:00:00Z', rank_name: 'Rustenburg Rank' }] }),
+      cache, now: fixedNow, isOnline: async () => true,
+    });
+    const result = await feed.loadJob('j1');
+    expect(result).toEqual({ ok: true, source: 'live', job: expect.objectContaining({ id: 'j1', title: 'Job' }) });
+    expect(cache.written.jobs.some((j: any) => j.id === 'j1')).toBe(true);
+    expect(cache.written.jobs.some((j: any) => j.id === 'old')).toBe(true);
+  });
 });

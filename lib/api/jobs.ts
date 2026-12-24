@@ -185,7 +185,15 @@ export function createJobFeed(deps: JobFeedDeps) {
         ? await repo.listFaresForRankAndRoute(context.nearestRankId, job.route_id)
         : [];
       const fareMap = toFareMap(fares);
-      return { ok: true, job: mapJob(job, fareMap), source: 'live' };
+      const mapped = mapJob(job, fareMap);
+      try {
+        const cached = await cache.read();
+        const jobs = cached?.jobs ? [...cached.jobs] : [];
+        const idx = jobs.findIndex((j) => j.id === mapped.id);
+        if (idx >= 0) jobs[idx] = mapped; else jobs.unshift(mapped);
+        await cache.write({ jobs, cachedAt: now() });
+      } catch {}
+      return { ok: true, job: mapped, source: 'live' };
     } catch {
       return { ok: false, reason: 'load_error', message: messages.jobs.detailsError };
     }
