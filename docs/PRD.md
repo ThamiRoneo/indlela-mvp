@@ -110,7 +110,7 @@ Oct 27, 2026 · @Melsoft
 | F2 | Dynamic Fare Index | View fares by rank/route, report/update fare, see fuel-price aware alerts, use offline cached fares | Must | G2,G3 | US4,US5 | S5,S6 |
 | F3 | Affordability-First Job Feed | View jobs sorted by Net Gain, filter "Jobs I can afford this week", set weekly transport budget, view job details with transport cost breakdown | Must | G1,G3 | US6,US7 | S7,S8 |
 | F4 | Fare Alerts & Budgeting | Set weekly transport budget, get alerts when fares likely to increase, see remaining budget estimate | Should | G3 | US8 | S6,S9,S11 |
-| F5 | Data-light & Offline Support | Cache top ranks/fares offline, show cached data when offline, indicate staleness of fares | Should | G3 | US9 | S5,S6 |
+| F5 | Data-light & Offline Support | Cache fares/jobs/activity/alerts locally, show cached data when offline, indicate staleness of fares | Should | G3 | US9 | S5,S6,S9,S10 |
 
 **4.2 MVP definition:** The smallest version is Indlela with a Dynamic Fare Index and an Affordability-First Job Feed.
 
@@ -127,7 +127,7 @@ Oct 27, 2026 · @Melsoft
 | BR5 | "Jobs I can afford this week" requires Net Gain >= 0 and within budget. | F3, S7 |
 | BR6 | Weekly transport budget defaults to unset. | F3, F4, S7, S11 |
 | BR7 | If fuel price up >= 5% in 30 days, show fuel-aware alert. | F2, F4, S5, S6, S9 |
-| BR8 | Cache top ranks/routes for 7 days offline. | F5, S5 |
+| BR8 | Cache fares, jobs, and recent activity/alerts for 7 days offline. | F5, S5, S6, S9, S10 |
 
 **4.5 Notifications**
 
@@ -260,8 +260,8 @@ flowchart TD
 | S6 Report Fare | Form (rank, route, amount), Submit enabled | N/A | Spinner on Submit | "You've reported 5 fares today. Try again tomorrow." (BR3); "Failed to submit. Try again." | "No connection. Connect to internet to report fares." | "Thanks! Fare reported for [Route]." → M2 → S5 |
 | S7 Home Feed | Job cards with net gain, toggle visible | "No jobs available. Check back later." or "No affordable jobs this week. Try increasing budget or reporting fares." | Spinner while fetching | "Couldn't load jobs. Try again." | Cached jobs if available; transport costs flagged unknown | N/A (feed screen) |
 | S8 Job Details | Full job details + transport breakdown | N/A | Spinner while fetching | "Couldn't load job details. Try again." | Cached details if available; transport cost flagged if fare stale/unknown | N/A (detail screen) |
-| S9 Fare Alerts | List of alerts with fare increase warnings | "No fare alerts. Your routes are stable." | Spinner while fetching | "Couldn't load alerts. Try again." | "Offline - showing cached alerts" | N/A (view screen) |
-| S10 Activity | List of user activity (fare reports, alerts received) | "No activity yet. When you report fares or receive alerts, you'll see them here." | Spinner while fetching | "Couldn't load activity. Try again." | "Offline - showing cached activity" | N/A (view screen) |
+| S9 Fare Alerts | List of alerts with fare increase warnings | "No fare alerts. Your routes are stable." | Spinner while fetching | "Couldn't load alerts. Try again." | "Offline - showing cached alerts" + cached list; if no cache: "No cached alerts available. Connect to internet to load alerts." | N/A (view screen) |
+| S10 Activity | List of user activity (fare reports, alerts received) | "No activity yet. When you report fares or receive alerts, you'll see them here." | Spinner while fetching | "Couldn't load activity. Try again." | "Offline - showing cached activity" + cached list; if no cache: "No cached activity available. Connect to internet to load activity." | N/A (view screen) |
 | S11 Profile/Settings | Settings visible, inputs editable | N/A | Spinner during save | "Couldn't save. Try again." | "No connection. Changes will not be saved." | "Saved." confirmation |
 | S12 Privacy Policy | Policy text visible | N/A | Spinner while loading | "Couldn't load policy. Try again." | "No connection. Please check your internet." | N/A |
 | S13 Password Reset | Reset form visible | N/A | Spinner on Submit | "Couldn't reset password. Try again." | "No connection. Please check your internet." | "Password reset. Please log in." → S3 |
