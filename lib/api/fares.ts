@@ -2,7 +2,7 @@ import { supabase } from '../supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
 import { messages } from '../messages';
-import { isStale, daysAgo } from '../rules/fare';
+import { FARE_STALE_DAYS } from '../rules/fare';
 import { CACHE_TTL_MS } from '../rules/cache';
 
 export interface FareReport {
@@ -58,7 +58,7 @@ function mapReports(rows: RawFare[], nowMs: number): FareReport[] {
       destination: r.destination || 'Unknown route',
       amount_zar: r.amount_zar,
       created_at: r.created_at,
-      stale: ageDays > 14,
+      stale: ageDays > FARE_STALE_DAYS,
       days_ago: ageDays,
     };
   });
