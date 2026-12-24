@@ -1,10 +1,9 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
-import NetInfo from '@react-native-community/netinfo';
 import { AlertCircle, SlidersHorizontal, Briefcase, Search, WifiOff } from 'lucide-react-native';
-import { supabase } from '../../lib/supabase';
-import { viewJobFeed, cacheJobs, getCachedJobs, type JobFeedItem } from '../../lib/api/jobs';
+import { loadJobFeed, type JobFeedItem } from '../../lib/api/jobs';
+import { isAffordable } from '../../lib/rules/netgain';
 import { messages } from '../../lib/messages';
 import { tokens } from '../../theme/tokens';
 import { Card } from '../../components/Card';
@@ -33,50 +32,16 @@ export default function HomeFeed({ navigation }: HomeFeedProps = {}) {
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { setLoading(false); return; }
-
-      const { data: profile } = await supabase
-        .from('users')
-        .select('weekly_transport_budget')
-        .eq('id', user.id)
-        .single();
-      setBudget(profile?.weekly_transport_budget ?? null);
-
-      const connected = await NetInfo.fetch();
-      if (!connected.isConnected) {
-        const cached = await getCachedJobs();
-        setJobs(cached || []);
-        setOffline(!!cached);
-        setLoading(false);
-        return;
-      }
-
-      setOffline(false);
-      const { data, error: jobsError } = await viewJobFeed();
-      if (jobsError) {
-        setError(jobsError);
-        setLoading(false);
-        return;
-      }
-      const sorted = (data || []).slice().sort((a, b) => {
-        if (a.netGain == null && b.netGain == null) return 0;
-        if (a.netGain == null) return 1;
-        if (b.netGain == null) return 1;
-        return b.netGain - a.netGain;
-      });
-      setJobs(sorted);
-      try {
-        await cacheJobs(sorted);
-      } catch {
-        // cache write failure is non-fatal
-      }
+    const result = await loadJobFeed();
+    if (!result.ok) {
+      setError(result.message);
       setLoading(false);
-    } catch {
-      setError(messages.jobs.loadError);
-      setLoading(false);
+      return;
     }
+    setJobs(result.jobs);
+    setBudget(result.budget);
+    setOffline(result.source === 'cache');
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -115,13 +80,8 @@ export default function HomeFeed({ navigation }: HomeFeedProps = {}) {
     );
   }
 
-  const isAffordable = (job: JobFeedItem) =>
-    job.netGain != null &&
-    job.netGain >= 0 &&
-    (budget == null || (job.transportCost ?? 0) <= budget);
-
   const displayJobs = jobs.filter((job) => {
-    if ((affordableOnly || chipFilter === 'affordable') && !isAffordable(job)) return false;
+    if ((affordableOnly || chipFilter === 'affordable') && !isAffordable(job.netGain, job.transportCost, budget)) return false;
     if (chipFilter === 'high' && (job.netGain == null || job.netGain <= 0)) return false;
     return true;
   });
@@ -338,10 +298,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#f1f3f4',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
-  },
-  emptyIconText: {
-    fontSize: 22,
+    marginBottom: 8,
   },
   errorIconBadge: {
     width: 48,
@@ -350,60 +307,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#fce8e6',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
+    marginBottom: 8,
   },
-  errorIconText: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#ea4335',
-  },
-  emptyFilterContainer: {
-    padding: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyFilterTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: tokens.color.text,
-    marginBottom: 6,
-  },
-  emptyFilterSubtitle: {
-    fontSize: 13,
-    color: tokens.color.textSecondary,
-    textAlign: 'center',
-    marginBottom: 20,
-    lineHeight: 18,
-  },
+  emptyFilterContainer: { alignItems: 'center', paddingVertical: tokens.space.xl },
+  emptyFilterTitle: { fontSize: 18, fontWeight: '700', color: tokens.color.text, marginTop: 8 },
+  emptyFilterSubtitle: { fontSize: tokens.font.body.size, color: tokens.color.textSecondary, marginTop: 6, textAlign: 'center' },
   adjustBudgetBtn: {
-    width: '100%',
+    marginTop: tokens.space.md,
     backgroundColor: '#1a73e8',
+    borderRadius: 24,
+    paddingHorizontal: 24,
     paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-    marginBottom: 10,
-    minHeight: tokens.size.touchMin,
-    justifyContent: 'center',
   },
-  adjustBudgetBtnText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  reportFaresBtn: {
-    width: '100%',
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#dadce0',
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-    minHeight: tokens.size.touchMin,
-    justifyContent: 'center',
-  },
-  reportFaresBtnText: {
-    color: tokens.color.text,
-    fontSize: 14,
-    fontWeight: '600',
-  },
+  adjustBudgetBtnText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
+  reportFaresBtn: { marginTop: 12, paddingVertical: 8 },
+  reportFaresBtnText: { color: '#1a73e8', fontSize: 14, fontWeight: '600' },
 });

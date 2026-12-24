@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import NetInfo from '@react-native-community/netinfo';
 import {
   AlertCircle,
   WifiOff,
@@ -13,7 +12,7 @@ import {
   CloudOff,
   ArrowRight,
 } from 'lucide-react-native';
-import { viewJobDetails, type JobFeedItem } from '../../lib/api/jobs';
+import { loadJob, type JobFeedItem } from '../../lib/api/jobs';
 import { messages } from '../../lib/messages';
 import { tokens } from '../../theme/tokens';
 import { EmptyState } from '../../components/EmptyState';
@@ -45,22 +44,16 @@ export default function JobDetails({ jobId: jobIdProp, navigation }: JobDetailsP
     }
     setLoading(true);
     setError(null);
-    try {
-      const state = await NetInfo.fetch();
-      setOffline(!state.isConnected);
-
-      const { data, error: detailsError } = await viewJobDetails(jobId);
-      if (detailsError) {
-        setError(detailsError);
-        setLoading(false);
-        return;
-      }
-      setJob(data || null);
+    const result = await loadJob(jobId);
+    if (!result.ok) {
+      setError(result.message);
+      setOffline(false);
       setLoading(false);
-    } catch {
-      setError(messages.jobs.detailsError);
-      setLoading(false);
+      return;
     }
+    setJob(result.job);
+    setOffline(result.source === 'cache');
+    setLoading(false);
   }, [jobId]);
 
   useEffect(() => {
