@@ -87,10 +87,9 @@ export default function RootLayout() {
           setProfile(prof);
           setSession(sess);
         })
-        .catch(() => {
+        .catch((err) => {
           if (!mounted) return;
-          setProfile(null);
-          setSession(sess);
+          setError(err instanceof Error ? err.message : 'Unable to load your session');
         });
     });
 

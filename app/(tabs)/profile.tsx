@@ -29,30 +29,38 @@ export default function ProfileSettings({ navigation }: ProfileSettingsProps = {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const loadProfile = async () => {
-      const result = await getCommuteContext();
-      if (!result.ok) {
-        setLoadError(result.message);
-        setLoading(false);
-        return;
-      }
-      setEmailState(result.context.email || '');
-      setUsername(result.context.username || '');
-      setRankName(result.context.nearestRank?.name || 'Not set');
-      setBudget(result.context.weeklyBudget != null ? String(result.context.weeklyBudget) : '');
+  const loadProfile = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    setOffline(false);
+    const result = await getCommuteContext();
+    if (!result.ok) {
+      if (result.reason === 'offline') setOffline(true);
+      else setLoadError(result.message);
       setLoading(false);
-    };
-    loadProfile();
+      return;
+    }
+    setEmailState(result.context.email || '');
+    setUsername(result.context.username || '');
+    setRankName(result.context.nearestRank?.name || 'Not set');
+    setBudget(result.context.weeklyBudget != null ? String(result.context.weeklyBudget) : '');
+    setLoading(false);
   }, []);
+
+  useEffect(() => { void loadProfile(); }, [loadProfile]);
 
   const handleSave = useCallback(async () => {
     setError(null);
     setSuccess(false);
+    const parsedBudget = budget.trim() ? Number.parseInt(budget.trim(), 10) : undefined;
+    if (parsedBudget !== undefined && (!Number.isFinite(parsedBudget) || parsedBudget < 0)) {
+      setError(messages.profile.invalidBudget);
+      return;
+    }
     setSaving(true);
     const result = await updateCommuteProfile({
       username: username.trim() || undefined,
-      weeklyBudget: budget.trim() ? parseInt(budget, 10) : undefined,
+      weeklyBudget: parsedBudget,
     });
     setSaving(false);
     if (!result.ok) {
@@ -84,7 +92,7 @@ export default function ProfileSettings({ navigation }: ProfileSettingsProps = {
         {loadError && (
           <View style={styles.errorBanner}>
             <Text style={styles.errorText}>(!) {loadError}</Text>
-            <TouchableOpacity onPress={() => setLoadError(null)} style={styles.retryButton} accessibilityRole="button">
+            <TouchableOpacity onPress={() => { void loadProfile(); }} style={styles.retryButton} accessibilityRole="button">
               <Text style={styles.retryText}>Retry</Text>
             </TouchableOpacity>
           </View>

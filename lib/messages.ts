@@ -27,6 +27,7 @@ export const messages = {
     stale: (days: number) => `Last reported ${days} days ago (stale)`,
     reportLimit: "You've reported 5 fares today. Try again tomorrow.",
     submitError: 'Failed to submit. Try again.',
+    validationError: 'Enter a valid fare amount.',
     offlineSubmit: 'No connection. Connect to internet to report fares.',
     reportSuccess: (route: string) => `Thanks! Fare reported for ${route}.`,
     staleNotice: 'Some fares are out of date. Report current fares to stay accurate.',
@@ -59,7 +60,9 @@ export const messages = {
     sortedByNetGain: 'Jobs sorted by net gain',
   },
   profile: {
+    loadError: "Couldn't load profile. Try again.",
     saveError: "Couldn't save. Try again.",
+    invalidBudget: 'Enter a valid weekly budget.',
     offline: 'No connection. Changes will not be saved.',
     saveSuccess: 'Saved.',
     budgetLabel: 'Weekly transport budget (ZAR)',

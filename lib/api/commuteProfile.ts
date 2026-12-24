@@ -26,7 +26,7 @@ export type SetNearestRankResult =
 
 export type UpdateCommuteProfileResult =
   | { ok: true }
-  | { ok: false; reason: 'unauthenticated' | 'offline' | 'save_error'; message: string };
+  | { ok: false; reason: 'unauthenticated' | 'offline' | 'validation_error' | 'save_error'; message: string };
 
 export type CommuteProfileRepo = {
   listRanks: () => Promise<Rank[]>;
@@ -66,8 +66,9 @@ export function createCommuteProfile(deps: CommuteProfileDeps) {
     try {
       const context = await deps.repo.getCommuteContext(user.id, user.email);
       return { ok: true as const, context };
-    } catch {
-      return { ok: false as const, reason: 'load_error' as const, message: messages.profile.saveError };
+    } catch (e: any) {
+      if (e?.message === 'offline') return { ok: false as const, reason: 'offline' as const, message: messages.profile.offline };
+      return { ok: false as const, reason: 'load_error' as const, message: messages.profile.loadError };
     }
   }
 
@@ -107,6 +108,9 @@ export function createCommuteProfile(deps: CommuteProfileDeps) {
   async function updateCommuteProfile(updates: { username?: string; weeklyBudget?: number | null }): Promise<UpdateCommuteProfileResult> {
     const user = await deps.auth.getCurrentUser();
     if (!user) return { ok: false, reason: 'unauthenticated', message: messages.navigation.loginExpired };
+    if (updates.weeklyBudget !== undefined && updates.weeklyBudget !== null && (!Number.isFinite(updates.weeklyBudget) || updates.weeklyBudget < 0)) {
+      return { ok: false, reason: 'validation_error', message: messages.profile.invalidBudget };
+    }
     try {
       await deps.repo.updateCommuteProfile(user.id, updates);
       return { ok: true };
@@ -135,7 +139,10 @@ const defaultCommuteProfile = createCommuteProfile({
       return (data || []) as Rank[];
     },
     async getCommuteContext(userId: string, email: string) {
-      const { data } = await supabase.from('users').select('username, weekly_transport_budget, nearest_rank_id, ranks (id, name)').eq('id', userId).single();
+      const state = await NetInfo.fetch();
+      if (!state.isConnected) throw new Error('offline');
+      const { data, error } = await supabase.from('users').select('username, weekly_transport_budget, nearest_rank_id, ranks (id, name)').eq('id', userId).single();
+      if (error) throw error;
       const rankRel: any = (data as any)?.ranks;
       const nearestRank = rankRel ? (Array.isArray(rankRel) ? rankRel[0] : rankRel) : null;
       return {
