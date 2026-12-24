@@ -119,4 +119,17 @@ describe('T-US5 / T-S6 Report Fare', () => {
     expect(json).toContain('Retry');
     expect(json).not.toContain('Johannesburg Park Station');
   });
+
+  it('route-load offline shows offline state and no stale routes', async () => {
+    (getReportForm as jest.Mock).mockImplementation(async (rankId?: string) => {
+      if (!rankId) return { ok: true, ranks: [{ id: 'r1', name: 'Rustenburg Taxi Rank' }], routes: [] };
+      return { ok: false, reason: 'offline', message: messages.fares.offlineSubmit };
+    });
+    const tree = mount(<ReportFare />);
+    await flush();
+    act(() => { findTouchableByText(tree, 'Rustenburg Taxi Rank').props.onPress(); }); await flush();
+    const json = toJson(tree);
+    expect(json).toContain(messages.fares.offlineSubmit);
+    expect(json).not.toContain('Johannesburg Park Station');
+  });
 });

@@ -29,17 +29,17 @@ export default function ReportFare({ navigation }: ReportFareProps = {}) {
   const [success, setSuccess] = useState<{ route: string } | null>(null);
   const [dailyLimit, setDailyLimit] = useState(false);
 
+  const applyLoadFailure = (result: { ok: false; reason: 'offline' | 'load_error'; message: string }) => {
+    setOffline(result.reason === 'offline');
+    setError(result.reason === 'load_error' ? result.message : null);
+  };
+
   const loadRanks = useCallback(async () => {
     setInitialLoading(true);
     setError(null);
     setOffline(false);
     const result = await getReportForm();
-    if (!result.ok) {
-      setOffline(result.reason === 'offline');
-      setError(result.reason === 'load_error' ? result.message : null);
-      setInitialLoading(false);
-      return;
-    }
+    if (!result.ok) { applyLoadFailure(result); setInitialLoading(false); return; }
     setRanks(result.ranks);
     setInitialLoading(false);
   }, []);
@@ -49,11 +49,7 @@ export default function ReportFare({ navigation }: ReportFareProps = {}) {
     setOffline(false);
     setRoutes([]);
     const result = await getReportForm(rankId);
-    if (!result.ok) {
-      setOffline(result.reason === 'offline');
-      setError(result.reason === 'load_error' ? result.message : null);
-      return;
-    }
+    if (!result.ok) { applyLoadFailure(result); return; }
     setRoutes(result.routes);
   }, []);
 
