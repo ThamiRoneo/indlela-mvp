@@ -1,20 +1,15 @@
 import renderer, { act } from 'react-test-renderer';
 import React from 'react';
 import { TextInput, TouchableOpacity } from '../../tests/mocks/react-native';
-import NetInfo from '@react-native-community/netinfo';
 
-jest.mock('../../lib/supabase', () => {
-  const { SupabaseClient } = jest.requireMock('../../tests/mocks/supabase');
-  return { supabase: SupabaseClient };
+jest.mock('../../lib/api/applications', () => {
+  const loadApplicationContext = jest.fn();
+  const submitApplication = jest.fn();
+  return { loadApplicationContext, submitApplication };
 });
-jest.mock('../../lib/api/jobs', () => {
-  const m = jest.requireMock('../../tests/mocks/jobs-api');
-  return { viewJobFeed: m.viewJobFeed, viewJobDetails: m.viewJobDetails, submitApplication: m.submitApplication };
-}, { virtual: true });
 
 import ApplicationFlow from '../../app/apply/[id]';
-import { supabase } from '../../lib/supabase';
-import { submitApplication } from '../../lib/api/jobs';
+import { loadApplicationContext, submitApplication } from '../../lib/api/applications';
 import { messages } from '../../lib/messages';
 
 const mount = (element: React.ReactElement) => {
@@ -27,34 +22,28 @@ const mount = (element: React.ReactElement) => {
 const flush = () => act(async () => {});
 const toJson = (tree: any) => JSON.stringify(tree.toJSON());
 
-const chainQuery = (resolved: any) => {
-  const chain: any = {
-    select: jest.fn(),
-    eq: jest.fn(),
-    single: jest.fn().mockResolvedValue(resolved),
-  };
-  chain.select.mockReturnValue(chain);
-  chain.eq.mockReturnValue(chain);
-  return chain;
-};
+const job = { id: 'j1', title: 'Retail Assistant', company: 'Shoprite', wage_zar: 150 };
 
 describe('T-S14 Application Flow', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
-    (supabase.auth.getUser as jest.Mock).mockResolvedValue({ data: { user: { id: 'u1' } } });
-    (submitApplication as jest.Mock).mockResolvedValue({ error: null });
-    (supabase.from as jest.Mock).mockReturnValue(
-      chainQuery({ data: { id: 'j1', title: 'Retail Assistant', source_url: null }, error: null }),
-    );
+    (loadApplicationContext as jest.Mock).mockResolvedValue({ ok: true, job });
+    (submitApplication as jest.Mock).mockResolvedValue({
+      ok: true,
+      job,
+      application: { name: 'Lerato Mokoena', phone: '0820000000', email: 'lerato@example.com' },
+    });
   });
 
-  it('T-S14-1: application form visible, submit → "Application submitted." → S8', async () => {
+  it('T-S14-1: loads real job context and submits through application module', async () => {
     const tree = mount(<ApplicationFlow jobId="j1" />);
     await flush();
 
+    expect(loadApplicationContext).toHaveBeenCalledWith('j1');
     const json = toJson(tree);
-    expect(json).toContain('Apply');
+    expect(json).toContain('Retail Assistant');
+    expect(json).toContain('Shoprite');
+    expect(json).toContain('R150/day');
     expect(json).toContain('Name');
     expect(json).toContain('Phone');
     expect(json).toContain('Email');
@@ -71,12 +60,38 @@ describe('T-S14 Application Flow', () => {
     await flush();
     await flush();
 
-    expect(submitApplication).toHaveBeenCalledWith('j1', 'Lerato Mokoena', '0820000000', 'lerato@example.com');
-    expect(toJson(tree)).toContain(messages.jobs.submitSuccess);
+    expect(submitApplication).toHaveBeenCalledWith({
+      jobId: 'j1',
+      name: 'Lerato Mokoena',
+      phone: '0820000000',
+      email: 'lerato@example.com',
+    });
+    const successJson = toJson(tree);
+    expect(successJson).toContain(messages.jobs.submitSuccess);
+    expect(successJson).toContain('Lerato Mokoena');
+    expect(successJson).toContain('Retail Assistant');
+    expect(successJson).toContain('Shoprite');
   });
 
-  it('T-S14-2: error shows submit error message plus Retry', async () => {
-    (submitApplication as jest.Mock).mockResolvedValue({ error: messages.jobs.submitError });
+  it('shows validation error distinctly when module rejects input', async () => {
+    (submitApplication as jest.Mock).mockResolvedValue({ ok: false, reason: 'validation_error', message: messages.jobs.applicationValidationError });
+
+    const tree = mount(<ApplicationFlow jobId="j1" />);
+    await flush();
+
+    const touchables = tree.root.findAllByType(TouchableOpacity);
+    const submit = touchables[touchables.length - 1];
+    act(() => { submit.props.onPress(); });
+    await flush();
+    await flush();
+
+    const json = toJson(tree);
+    expect(json).toContain(messages.jobs.applicationValidationError);
+    expect(json).not.toContain(messages.jobs.submitError);
+  });
+
+  it('shows submit error with retry for submit_error outcome', async () => {
+    (submitApplication as jest.Mock).mockResolvedValue({ ok: false, reason: 'submit_error', message: messages.jobs.submitError });
 
     const tree = mount(<ApplicationFlow jobId="j1" />);
     await flush();
@@ -93,16 +108,35 @@ describe('T-S14 Application Flow', () => {
     await flush();
     await flush();
 
-    expect(toJson(tree)).toContain(messages.jobs.submitError);
-    expect(toJson(tree)).toContain('Retry');
+    const json = toJson(tree);
+    expect(json).toContain(messages.jobs.submitError);
+    expect(json).toContain('Retry');
   });
 
-  it('T-S14-2: offline → "No connection. Please check your internet."', async () => {
-    (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: false });
+  it('shows offline state distinctly when load reports offline', async () => {
+    (loadApplicationContext as jest.Mock).mockResolvedValue({ ok: false, reason: 'offline', message: messages.jobs.offlineSubmit });
 
     const tree = mount(<ApplicationFlow jobId="j1" />);
     await flush();
 
     expect(toJson(tree)).toContain(messages.jobs.offlineSubmit);
+  });
+
+  it('shows not found error distinctly when job is missing', async () => {
+    (loadApplicationContext as jest.Mock).mockResolvedValue({ ok: false, reason: 'not_found', message: messages.jobs.applicationNotFound });
+
+    const tree = mount(<ApplicationFlow jobId="j1" />);
+    await flush();
+
+    expect(toJson(tree)).toContain(messages.jobs.applicationNotFound);
+  });
+
+  it('shows unauthenticated error distinctly when auth is missing', async () => {
+    (loadApplicationContext as jest.Mock).mockResolvedValue({ ok: false, reason: 'unauthenticated', message: messages.navigation.loginExpired });
+
+    const tree = mount(<ApplicationFlow jobId="j1" />);
+    await flush();
+
+    expect(toJson(tree)).toContain(messages.navigation.loginExpired);
   });
 });
