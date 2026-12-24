@@ -763,7 +763,7 @@ All tests in this phase are pgTAP tests in `supabase/tests/`.
 | T-BR2-1 | `030_rules.test.sql` | Fare older than 14 days is flagged as stale (BR2) |
 | T-BR3-1 | same | 6th fare report in one day is rejected (BR3) |
 | T-BR7-1 | same | Fuel price up ≥ 5% in 30 days flags affected ranks (BR7) |
-| T-BR8-1 | same | Cache top ranks/routes for 7 days offline (BR8) |
+| T-BR8-1 | same | Cache fares, jobs, and recent activity/alerts for 7 days offline (BR8) |
 | T-SEC-1a / 1b | `040_rls.test.sql` | One allow and one deny test per row in Section 9 (SEC1–SEC15). SEC8, SEC10, SEC12, SEC14: deny only. |
 | T-DB-6 | `040_rls.test.sql` | A database test lists every table in `public` and fails if any has RLS switched off |
 
@@ -933,7 +933,7 @@ All tests in this phase are pgTAP tests in `supabase/tests/`.
 - [x] OP9 Report fare: insert into `fare_reports` with BR3 rate limit trigger
 - [x] OP13 View fare alerts: select from `fare_reports` + `fuel_price_snapshots`, check BR7 condition
 - [x] BR7 fuel price check: compare latest fuel price to 30-day average
-- [x] BR8 offline cache: cache top ranks/routes for 7 days
+- [x] BR8 offline cache: cache fares, jobs, and recent activity/alerts for 7 days
 - [x] SEC4–SEC8, SEC13–SEC14 permission rules enforced via RLS
 
 **Step 3: Frontend (Green)**
@@ -941,7 +941,7 @@ All tests in this phase are pgTAP tests in `supabase/tests/`.
 - [x] Build S5 Fares to match Stitch design (route list, fare cards, staleness, fuel alert banner, offline banner, empty state)
 - [x] Build S6 Report Fare to match Stitch design (form, submit, daily limit, offline, success → M2)
 - [x] Build M2 Report Success modal to match Stitch design
-- [x] Build offline caching (BR8) using AsyncStorage
+- [x] Build offline caching (BR8) using AsyncStorage for fares/jobs/activity/alerts
 
 **Step 4: Refactor and full check**
 
@@ -1054,8 +1054,8 @@ All tests in this phase are pgTAP tests in `supabase/tests/`.
 | T-US8-1 | Component + Integration | `FareAlerts.test.tsx`, `alert.int.test.ts` | If fuel-aware condition met (BR7), see banner on S5/S6 with exact text from 4.5 |
 | T-US7-1 | Component + Integration | `ProfileSettings.test.tsx`, `budget.int.test.ts` | On S11, can set weekly transport budget (ZAR). Used for affordability filtering. |
 | T-S9-1 | Component | `FareAlerts.test.tsx` | List of alerts with fare increase warnings; Empty: "No fare alerts. Your routes are stable." |
-| T-S9-2 | Component | `FareAlerts.test.tsx` | Loading: spinner; Error: "Couldn't load alerts. Try again." + "Retry"; Offline: "Offline - showing cached alerts" |
-| T-S10-1 | Component + Integration | `Activity.test.tsx`, `activity.int.test.ts` | Activity list (last 30 days); Empty: "No activity yet. When you report fares or receive alerts, you'll see them here." |
+| T-S9-2 | Component | `FareAlerts.test.tsx` | Loading: spinner; Error: "Couldn't load alerts. Try again." + "Retry"; Offline: "Offline - showing cached alerts" when cache exists; if no cache: "No cached alerts available. Connect to internet to load alerts." |
+| T-S10-1 | Component + Integration | `Activity.test.tsx`, `activity.int.test.ts` | Activity list (last 30 days); Empty: "No activity yet. When you report fares or receive alerts, you'll see them here." Loading/Error/Offline: follows PRD S10 states (offline cached list when cache exists; if no cache: "No cached activity available. Connect to internet to load activity."). |
 | T-S11-5 | Component | `ProfileSettings.test.tsx` | Weekly transport budget input (ZAR) with "Save" button; success: "Saved." |
 | T-BR6-1 | Unit + Component | `budget.test.ts`, `ProfileSettings.test.tsx` | Weekly transport budget defaults to unset; can be set in S11 |
 | T-BR7-2 | Unit | `tests/unit/fuel.test.ts` | Fuel price check: compare latest to 30-day average; flag if up ≥ 5% |
@@ -1126,7 +1126,7 @@ All tests in this phase are pgTAP tests in `supabase/tests/`.
 
 **Step 2: Backend (Green)**
 
-- [x] BR8 cache top ranks/routes for 7 days using AsyncStorage
+- [x] BR8 cache fares, jobs, and recent activity/alerts for 7 days using AsyncStorage
 - [x] Cache invalidation: refresh when online, use cache when offline
 
 **Step 3: Frontend (Green)**
@@ -1293,7 +1293,7 @@ All tests in this phase are pgTAP tests in `supabase/tests/`.
 | F2 | US4, US5 | T-US4-1, T-US5-1 | T-BR2-1, T-BR2-2, T-BR3-1, T-BR7-1, T-BR8-1 | S5, S6, M2 | OP8, OP9, OP13 | 4 |
 | F3 | US6, US7 | T-US6-1, T-US6-2, T-US6-3 | T-BR4-1, T-BR4-2, T-BR5-1 | S7, S8, S14 | OP10, OP11, OP15 | 5 |
 | F4 | US7, US8 | T-US7-1, T-US8-1 | T-BR6-1, T-BR7-2 | S9, S10, S11 | OP12, OP13, OP14 | 6 |
-| F5 | US9 | T-US9-1 | T-BR8-1 | S5, S6 | OP8, OP9 | 7 |
+| F5 | US9 | T-US9-1 | T-BR8-1 | S5, S6, S9, S10 | OP8, OP9, OP14 | 7 |
 
 ---
 
@@ -1327,7 +1327,7 @@ Evidence: automated items below were ticked only where a matching T-ID exists in
 - [x] T-BR6-1: Weekly transport budget defaults to unset. (automated)
 - [x] T-BR7-1: Fuel price up ≥ 5% in 30 days flags affected ranks. (automated)
 - [x] T-BR7-2: Fuel price check compares latest to 30-day average. (automated)
-- [x] T-BR8-1: Cache top ranks/routes for 7 days offline. (automated)
+- [x] T-BR8-1: Cache fares, jobs, and recent activity/alerts for 7 days offline. (automated)
 - [x] T-SEC-1a / 1b: users read profile: allow/deny. (automated)
 - [x] T-SEC-2a / 2b: users.email: allow/deny. (automated)
 - [x] T-SEC-3a / 3b: users update: allow/deny. (automated)
