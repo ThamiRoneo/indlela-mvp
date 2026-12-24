@@ -47,6 +47,7 @@
     "fbjs": "^3.0.5",
     "jest": "^30.5.2",
     "jest-expo": "~58.0.16",
+    "jsdom": "^31.3.0",
     "react-native-web": "^0.21.4",
     "react-test-renderer": "^19.3.0",
     "secretlint": "^14.0.1",
