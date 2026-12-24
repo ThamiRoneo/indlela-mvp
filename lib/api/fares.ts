@@ -115,7 +115,7 @@ export function createFares(deps: FaresDeps) {
 
   async function submitReport(input: { rankId: string; routeId: string; amountZar: number; routeLabel: string }): Promise<SubmitReportResult> {
     if (!input.rankId || !input.routeId || !Number.isFinite(input.amountZar) || input.amountZar <= 0) {
-      return { ok: false, reason: 'validation_error', message: messages.fares.submitError };
+      return { ok: false, reason: 'validation_error', message: messages.fares.validationError };
     }
     if (!(await deps.isOnline())) return { ok: false, reason: 'offline', message: messages.fares.offlineSubmit };
     const { error } = await deps.repo.submitFare(input.rankId, input.routeId, input.amountZar);

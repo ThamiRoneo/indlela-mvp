@@ -47,6 +47,7 @@ export default function ReportFare({ navigation }: ReportFareProps = {}) {
   const loadRoutes = useCallback(async (rankId: string) => {
     setError(null);
     setOffline(false);
+    setRoutes([]);
     const result = await getReportForm(rankId);
     if (!result.ok) {
       setOffline(result.reason === 'offline');
@@ -85,7 +86,7 @@ export default function ReportFare({ navigation }: ReportFareProps = {}) {
         {error ? (
           <View>
             <Banner variant="error" icon="!" title={error}>Could not load or submit right now.</Banner>
-            {!selectedRoute ? <TouchableOpacity onPress={() => { if (!selectedRank) void loadRanks(); else void loadRoutes(selectedRank.id); }} accessibilityRole="button"><Text style={styles.retryText}>Retry</Text></TouchableOpacity> : null}
+            <TouchableOpacity onPress={() => { if (!selectedRank) { void loadRanks(); } else if (!selectedRoute) { void loadRoutes(selectedRank.id); } else { void handleSubmit(); } }} accessibilityRole="button"><Text style={styles.retryText}>Retry</Text></TouchableOpacity>
           </View>
         ) : null}
 

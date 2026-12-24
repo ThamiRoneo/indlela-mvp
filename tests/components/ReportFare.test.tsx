@@ -105,4 +105,18 @@ describe('T-US5 / T-S6 Report Fare', () => {
     expect(json).toContain(messages.fares.validationError);
     expect(json).not.toContain('Server did not acknowledge');
   });
+
+  it('route-load error shows retryable error and no stale routes', async () => {
+    (getReportForm as jest.Mock).mockImplementation(async (rankId?: string) => {
+      if (!rankId) return { ok: true, ranks: [{ id: 'r1', name: 'Rustenburg Taxi Rank' }], routes: [] };
+      return { ok: false, reason: 'load_error', message: messages.fares.loadError };
+    });
+    const tree = mount(<ReportFare />);
+    await flush();
+    act(() => { findTouchableByText(tree, 'Rustenburg Taxi Rank').props.onPress(); }); await flush();
+    const json = toJson(tree);
+    expect(json).toContain(messages.fares.loadError);
+    expect(json).toContain('Retry');
+    expect(json).not.toContain('Johannesburg Park Station');
+  });
 });
