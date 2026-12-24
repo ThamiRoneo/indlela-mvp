@@ -24,10 +24,15 @@ export type SetNearestRankResult =
   | { ok: true }
   | { ok: false; reason: 'unauthenticated' | 'save_error'; message: string };
 
+export type UpdateCommuteProfileResult =
+  | { ok: true }
+  | { ok: false; reason: 'unauthenticated' | 'offline' | 'save_error'; message: string };
+
 export type CommuteProfileRepo = {
   listRanks: () => Promise<Rank[]>;
   getCommuteContext: (userId: string, email: string) => Promise<CommuteContext>;
   setNearestRank: (userId: string, rankId: string, username?: string) => Promise<void>;
+  updateCommuteProfile: (userId: string, updates: { username?: string; weeklyBudget?: number | null }) => Promise<void>;
 };
 
 export type CommuteProfileDeps = {
@@ -99,7 +104,19 @@ export function createCommuteProfile(deps: CommuteProfileDeps) {
     }
   }
 
-  return { listRanks, getCommuteContext, resolveNearestRank, setNearestRank };
+  async function updateCommuteProfile(updates: { username?: string; weeklyBudget?: number | null }): Promise<UpdateCommuteProfileResult> {
+    const user = await deps.auth.getCurrentUser();
+    if (!user) return { ok: false, reason: 'unauthenticated', message: messages.navigation.loginExpired };
+    try {
+      await deps.repo.updateCommuteProfile(user.id, updates);
+      return { ok: true };
+    } catch (e: any) {
+      if (e?.message === 'offline') return { ok: false, reason: 'offline', message: messages.profile.offline };
+      return { ok: false, reason: 'save_error', message: messages.profile.saveError };
+    }
+  }
+
+  return { listRanks, getCommuteContext, resolveNearestRank, setNearestRank, updateCommuteProfile };
 }
 
 const defaultCommuteProfile = createCommuteProfile({
@@ -135,6 +152,15 @@ const defaultCommuteProfile = createCommuteProfile({
       const { error } = await supabase.from('users').update(updates).eq('id', userId);
       if (error) throw error;
     },
+    async updateCommuteProfile(userId: string, updates: { username?: string; weeklyBudget?: number | null }) {
+      const state = await NetInfo.fetch();
+      if (!state.isConnected) throw new Error('offline');
+      const payload: any = {};
+      if (updates.username !== undefined) payload.username = updates.username;
+      if (updates.weeklyBudget !== undefined) payload.weekly_transport_budget = updates.weeklyBudget;
+      const { error } = await supabase.from('users').update(payload).eq('id', userId);
+      if (error) throw error;
+    },
   },
   location: {
     async requestPermission() {
@@ -159,3 +185,4 @@ export const listRanks = () => defaultCommuteProfile.listRanks();
 export const getCommuteContext = () => defaultCommuteProfile.getCommuteContext();
 export const resolveNearestRank = (ranks: Rank[]) => defaultCommuteProfile.resolveNearestRank(ranks);
 export const setNearestRank = (rankId: string, username?: string) => defaultCommuteProfile.setNearestRank(rankId, username);
+export const updateCommuteProfile = (updates: { username?: string; weeklyBudget?: number | null }) => defaultCommuteProfile.updateCommuteProfile(updates);

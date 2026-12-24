@@ -15,6 +15,7 @@ describe('CommuteProfile module (#23)', () => {
         listRanks: async () => ranks,
         getCommuteContext: async () => ({ userId: 'u1', email: 'a@b.com', username: null, nearestRank: null, weeklyBudget: null }),
         setNearestRank: async () => {},
+        updateCommuteProfile: async () => {},
       },
       location: {
         requestPermission: async () => 'granted',
@@ -37,6 +38,7 @@ describe('CommuteProfile module (#23)', () => {
         listRanks: async () => ranks,
         getCommuteContext: async () => ({ userId: 'u1', email: 'a@b.com', username: null, nearestRank: null, weeklyBudget: null }),
         setNearestRank: async () => {},
+        updateCommuteProfile: async () => {},
       },
       location: {
         requestPermission: async () => 'denied',
@@ -61,6 +63,7 @@ describe('CommuteProfile module (#23)', () => {
         listRanks: async () => ranks,
         getCommuteContext: async () => ({ userId: 'u1', email: 'a@b.com', username: null, nearestRank: null, weeklyBudget: null }),
         setNearestRank: async (userId, rankId, username) => { calls.push({ userId, rankId, username }); },
+        updateCommuteProfile: async () => {},
       },
       location: { requestPermission: async () => 'granted', getCurrentPosition: async () => ({ lat: 0, lon: 0 }) },
       resolver: { resolveNearestRank: async () => ({ nearestRankId: null }) },
