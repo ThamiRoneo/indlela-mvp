@@ -1,9 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, FlatList, TextInput, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Bus, ChevronDown } from 'lucide-react-native';
-import NetInfo from '@react-native-community/netinfo';
-import { supabase } from '../../lib/supabase';
-import { reportFare } from '../../lib/api/fares';
+import { getReportForm, submitReport } from '../../lib/api/fares';
 import { messages } from '../../lib/messages';
 import { tokens } from '../../theme/tokens';
 import { Button } from '../../components/Button';
@@ -15,10 +13,7 @@ import ReportSuccess from '../modals/report-success';
 
 type Rank = { id: string; name: string };
 type Route = { id: string; destination: string };
-
-type ReportFareProps = {
-  navigation?: { navigate: (screen: string) => void };
-};
+type ReportFareProps = { navigation?: { navigate: (screen: string) => void } };
 
 export default function ReportFare({ navigation }: ReportFareProps = {}) {
   const [ranks, setRanks] = useState<Rank[]>([]);
@@ -29,121 +24,73 @@ export default function ReportFare({ navigation }: ReportFareProps = {}) {
   const [initialLoading, setInitialLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
   const [success, setSuccess] = useState<{ route: string } | null>(null);
   const [dailyLimit, setDailyLimit] = useState(false);
 
+  const applyLoadFailure = (result: { ok: false; reason: 'offline' | 'load_error'; message: string }) => {
+    setOffline(result.reason === 'offline');
+    setError(result.reason === 'load_error' ? result.message : null);
+  };
+
   const loadRanks = useCallback(async () => {
-    try {
-      const connected = await NetInfo.fetch();
-      setOffline(!connected.isConnected);
-      const { data } = await supabase.from('ranks').select('id, name').order('name');
-      setRanks(data || []);
-    } finally {
-      setInitialLoading(false);
-    }
+    setInitialLoading(true);
+    setError(null);
+    setOffline(false);
+    const result = await getReportForm();
+    if (!result.ok) { applyLoadFailure(result); setInitialLoading(false); return; }
+    setRanks(result.ranks);
+    setInitialLoading(false);
   }, []);
 
   const loadRoutes = useCallback(async (rankId: string) => {
-    const { data } = await supabase.from('routes').select('id, destination').eq('rank_id', rankId);
-    setRoutes(data || []);
+    setError(null);
+    setOffline(false);
+    setRoutes([]);
+    const result = await getReportForm(rankId);
+    if (!result.ok) { applyLoadFailure(result); return; }
+    setRoutes(result.routes);
   }, []);
 
   const handleSubmit = useCallback(async () => {
     if (!selectedRank || !selectedRoute || !amount) return;
-    setError(null);
-    setDailyLimit(false);
-    setOffline(false);
-    const connected = await NetInfo.fetch();
-    if (!connected.isConnected) {
-      setOffline(true);
-      return;
-    }
-    setSubmitting(true);
-    const { error: submitErr } = await reportFare(selectedRank.id, selectedRoute.id, parseInt(amount, 10));
+    setError(null); setValidationError(null); setDailyLimit(false); setOffline(false); setSubmitting(true);
+    const result = await submitReport({ rankId: selectedRank.id, routeId: selectedRoute.id, amountZar: parseInt(amount, 10), routeLabel: selectedRoute.destination });
     setSubmitting(false);
-    if (submitErr) {
-      if ((submitErr as string).includes('rate_limit')) {
-        setDailyLimit(true);
-        return;
-      }
-      setError(submitErr);
+    if (!result.ok) {
+      if (result.reason === 'offline') setOffline(true);
+      else if (result.reason === 'daily_limit') setDailyLimit(true);
+      else if (result.reason === 'validation_error') setValidationError(messages.fares.validationError);
+      else setError(result.message);
       return;
     }
-    setSuccess({ route: selectedRoute.destination });
+    setSuccess({ route: result.route });
   }, [selectedRank, selectedRoute, amount]);
 
-  useEffect(() => {
-    loadRanks();
-  }, [loadRanks]);
+  useEffect(() => { void loadRanks(); }, [loadRanks]);
 
-  if (initialLoading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <Spinner size="large" />
-      </View>
-    );
-  }
-
-  const dailyLimitBanner = dailyLimit ? (
-    <Banner
-      variant="alert"
-      icon="⚠"
-      title={messages.fares.reportLimit}
-    >
-      Daily limit of 5 reports reached to ensure community data integrity (BR3).
-    </Banner>
-  ) : null;
-
-  const errorBanner = error ? (
-    <Banner
-      variant="error"
-      icon="!"
-      title={error}
-    >
-      Server did not acknowledge your fare submission. Your entries were saved.
-    </Banner>
-  ) : null;
-
-  const offlineBanner = offline ? (
-    <Banner
-      variant="error"
-      icon="🛜"
-      title={messages.fares.offlineSubmit}
-    >
-      Submissions require an active data connection to verify with the commuter network.
-    </Banner>
-  ) : null;
+  if (initialLoading) return <View style={styles.loadingContainer}><Spinner size="large" /></View>;
 
   return (
     <View style={styles.container}>
-      <TopAppBar
-        title="Report a fare"
-        onBack={() => navigation?.navigate?.('fares')}
-        actionLabel="👤"
-      />
-
+      <TopAppBar title="Report a fare" onBack={() => navigation?.navigate?.('fares')} actionLabel="👤" />
       <View style={styles.content}>
-        {offlineBanner}
-        {dailyLimitBanner}
-        {errorBanner}
+        {offline ? <Banner variant="error" icon="🛜" title={messages.fares.offlineSubmit}>Submissions require an active data connection to verify with the commuter network.</Banner> : null}
+        {dailyLimit ? <Banner variant="alert" icon="⚠" title={messages.fares.reportLimit}>Daily limit of 5 reports reached to ensure community data integrity (BR3).</Banner> : null}
+        {validationError ? <Banner variant="error" icon="!" title={validationError}>Check the fare amount and try again.</Banner> : null}
+        {error ? (
+          <View>
+            <Banner variant="error" icon="!" title={error}>Could not load or submit right now.</Banner>
+            <TouchableOpacity onPress={() => { if (!selectedRank) { void loadRanks(); } else if (!selectedRoute) { void loadRoutes(selectedRank.id); } else { void handleSubmit(); } }} accessibilityRole="button"><Text style={styles.retryText}>Retry</Text></TouchableOpacity>
+          </View>
+        ) : null}
 
         {selectedRank && (
           <View style={styles.rankCard}>
             <Bus size={20} color="#1a73e8" strokeWidth={2} style={styles.rankIcon} />
-            <View style={styles.rankCardTextWrap}>
-              <Text style={styles.rankCardLabel}>Rank:</Text>
-              <Text style={styles.rankCardName}>{selectedRank.name}</Text>
-            </View>
-            <TouchableOpacity
-              onPress={() => {
-                setSelectedRank(null);
-                setSelectedRoute(null);
-              }}
-              style={styles.changeRankBtn}
-            >
-              <Text style={styles.changeRankText}>Change</Text>
-            </TouchableOpacity>
+            <View style={styles.rankCardTextWrap}><Text style={styles.rankCardLabel}>Rank:</Text><Text style={styles.rankCardName}>{selectedRank.name}</Text></View>
+            <TouchableOpacity onPress={() => { setSelectedRank(null); setSelectedRoute(null); }} style={styles.changeRankBtn}><Text style={styles.changeRankText}>Change</Text></TouchableOpacity>
           </View>
         )}
 
@@ -152,35 +99,14 @@ export default function ReportFare({ navigation }: ReportFareProps = {}) {
         {!selectedRank && (
           <View style={styles.stepContainer}>
             <Text style={styles.label}>Select your rank</Text>
-            <FlatList
-              data={ranks}
-              keyExtractor={(item) => item.id}
-              renderItem={({ item }) => (
-                <ListItem
-                  label={item.name}
-                  onPress={() => {
-                    setSelectedRank(item);
-                    loadRoutes(item.id);
-                  }}
-                />
-              )}
-            />
+            <FlatList data={ranks} keyExtractor={(item) => item.id} renderItem={({ item }) => (<ListItem label={item.name} onPress={() => { setSelectedRank(item); void loadRoutes(item.id); }} />)} />
           </View>
         )}
 
         {selectedRank && !selectedRoute && (
           <View style={styles.stepContainer}>
             <Text style={styles.label}>Route</Text>
-            <FlatList
-              data={routes}
-              keyExtractor={(item) => item.id}
-              renderItem={({ item }) => (
-                <ListItem
-                  label={item.destination}
-                  onPress={() => setSelectedRoute(item)}
-                />
-              )}
-            />
+            <FlatList data={routes} keyExtractor={(item) => item.id} renderItem={({ item }) => (<ListItem label={item.destination} onPress={() => setSelectedRoute(item)} />)} />
             <Text style={styles.helper}>Tap to select from verified rank routes</Text>
           </View>
         )}
@@ -188,63 +114,28 @@ export default function ReportFare({ navigation }: ReportFareProps = {}) {
         {selectedRank && selectedRoute && (
           <View style={styles.formContainer}>
             <Text style={styles.label}>Route</Text>
-            <TouchableOpacity
-              style={styles.selectedRouteBox}
-              onPress={() => setSelectedRoute(null)}
-              accessibilityLabel="Change route"
-            >
-              <Text style={styles.selectedRouteName}>
-                {selectedRank.name.replace(/ Taxi Rank/i, '')} → {selectedRoute.destination}
-              </Text>
+            <TouchableOpacity style={styles.selectedRouteBox} onPress={() => setSelectedRoute(null)} accessibilityLabel="Change route">
+              <Text style={styles.selectedRouteName}>{selectedRank.name.replace(/ Taxi Rank/i, '')} → {selectedRoute.destination}</Text>
               <ChevronDown size={18} color="#5f6368" strokeWidth={2} />
             </TouchableOpacity>
             <Text style={styles.helper}>Tap to select from verified rank routes</Text>
-
             <Text style={styles.label}>Fare amount (ZAR)</Text>
             <View style={[styles.inputWrap, offline && styles.inputDisabled]}>
               <Text style={styles.currencyPrefix}>R</Text>
-              <TextInput
-                style={styles.input}
-                value={amount}
-                onChangeText={(t) => setAmount(t.replace(/[^0-9]/g, ''))}
-                placeholder="180"
-                keyboardType="numeric"
-                editable={!submitting && !offline && !dailyLimit}
-              />
+              <TextInput style={styles.input} value={amount} onChangeText={(t) => setAmount(t.replace(/[^0-9]/g, ''))} placeholder="180" keyboardType="numeric" editable={!submitting && !offline && !dailyLimit} />
             </View>
             <Text style={styles.helper}>{messages.fares.amountHelper}</Text>
-
             <View style={styles.buttonWrap}>
-              <Button
-                variant="primary"
-                disabled={!amount || submitting || offline || dailyLimit}
-                loading={submitting}
-                onPress={handleSubmit}
-              >
+              <Button variant="primary" disabled={!amount || submitting || offline || dailyLimit} loading={submitting} onPress={handleSubmit}>
                 {submitting ? 'Submitting report...' : 'Submit report'}
               </Button>
             </View>
-
-            <Text style={styles.footer}>
-              {dailyLimit
-                ? 'Daily quota: 5/5 reports completed today.'
-                : offline
-                ? 'Reporting disabled while offline.'
-                : messages.fares.dailyLimitFooter}
-            </Text>
+            <Text style={styles.footer}>{dailyLimit ? 'Daily quota: 5/5 reports completed today.' : offline ? 'Reporting disabled while offline.' : messages.fares.dailyLimitFooter}</Text>
           </View>
         )}
       </View>
 
-      {success && (
-        <ReportSuccess
-          route={success.route}
-          onDismiss={() => {
-            setSuccess(null);
-            navigation?.navigate?.('fares');
-          }}
-        />
-      )}
+      {success && <ReportSuccess route={success.route} onDismiss={() => { setSuccess(null); navigation?.navigate?.('fares'); }} />}
     </View>
   );
 }
@@ -253,118 +144,25 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: tokens.color.background },
   content: { flex: 1, padding: tokens.space.md },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  instructions: {
-    fontSize: tokens.font.body.size,
-    color: tokens.color.textSecondary,
-    marginVertical: tokens.space.sm,
-  },
-  label: {
-    fontSize: tokens.font.caption.size,
-    color: tokens.color.textSecondary,
-    fontWeight: '600',
-    marginBottom: tokens.space.xs,
-    marginTop: tokens.space.sm,
-  },
-  helper: {
-    fontSize: 12,
-    color: tokens.color.textSecondary,
-    marginTop: 4,
-    marginBottom: tokens.space.md,
-  },
-  footer: {
-    fontSize: tokens.font.caption.size,
-    color: tokens.color.textSecondary,
-    textAlign: 'center',
-    marginTop: tokens.space.md,
-  },
+  instructions: { fontSize: tokens.font.body.size, color: tokens.color.textSecondary, marginVertical: tokens.space.sm },
   stepContainer: { flex: 1 },
-  formContainer: { marginTop: tokens.space.xs },
-  inputWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderColor: tokens.color.border,
-    borderWidth: 1,
-    borderRadius: 8,
-    backgroundColor: tokens.color.surface,
-    paddingHorizontal: 12,
-    minHeight: tokens.size.touchMin,
-  },
-  inputDisabled: {
-    backgroundColor: '#f1f3f4',
-    opacity: 0.7,
-  },
-  currencyPrefix: {
-    fontSize: tokens.font.input.size,
-    fontWeight: '600',
-    color: tokens.color.text,
-    marginRight: 6,
-  },
-  input: {
-    flex: 1,
-    paddingVertical: 12,
-    fontSize: tokens.font.input.size,
-    color: tokens.color.text,
-  },
-  rankCard: {
-    flexDirection: 'row',
-    backgroundColor: '#f8f9fa',
-    borderWidth: 1,
-    borderColor: '#e8eaed',
-    padding: tokens.space.sm,
-    borderRadius: 8,
-    marginVertical: tokens.space.xs,
-    alignItems: 'center',
-  },
-  rankIcon: {
-    fontSize: 18,
-    marginRight: 8,
-  },
-  rankCardTextWrap: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  rankCardLabel: {
-    fontSize: tokens.font.caption.size,
-    color: tokens.color.textSecondary,
-    marginRight: 4,
-  },
-  rankCardName: {
-    fontSize: tokens.font.body.size,
-    fontWeight: '700',
-    color: tokens.color.text,
-  },
-  changeRankBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  changeRankText: {
-    fontSize: 12,
-    color: '#1a73e8',
-    fontWeight: '600',
-  },
-  selectedRouteBox: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderColor: tokens.color.border,
-    borderWidth: 1,
-    borderRadius: 8,
-    backgroundColor: tokens.color.surface,
-    paddingHorizontal: 12,
-    paddingVertical: 14,
-    minHeight: tokens.size.touchMin,
-  },
-  selectedRouteName: {
-    fontSize: tokens.font.body.size,
-    fontWeight: '500',
-    color: tokens.color.text,
-  },
-  chevron: {
-    fontSize: 14,
-    color: tokens.color.textSecondary,
-  },
-  buttonWrap: {
-    marginTop: tokens.space.md,
-  },
+  formContainer: { flex: 1 },
+  label: { fontSize: 13, fontWeight: '600', color: tokens.color.text, marginTop: tokens.space.md, marginBottom: 6 },
+  rankCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8f9fa', borderWidth: 1, borderColor: '#dadce0', borderRadius: 8, padding: 12 },
+  rankIcon: { marginRight: 10 },
+  rankCardTextWrap: { flex: 1 },
+  rankCardLabel: { fontSize: 12, color: tokens.color.textSecondary },
+  rankCardName: { fontSize: 14, fontWeight: '600', color: tokens.color.text },
+  changeRankBtn: { padding: 6 },
+  changeRankText: { color: '#1a73e8', fontWeight: '600' },
+  selectedRouteBox: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: '#dadce0', borderRadius: 8, padding: 12, backgroundColor: '#fff' },
+  selectedRouteName: { fontSize: 14, color: tokens.color.text, flex: 1 },
+  helper: { fontSize: 12, color: tokens.color.textSecondary, marginTop: 6 },
+  inputWrap: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#dadce0', borderRadius: 8, paddingHorizontal: 12, backgroundColor: '#fff' },
+  inputDisabled: { backgroundColor: '#f1f3f4' },
+  currencyPrefix: { fontSize: 16, color: tokens.color.textSecondary, marginRight: 8 },
+  input: { flex: 1, minHeight: 44, fontSize: 16, color: tokens.color.text },
+  buttonWrap: { marginTop: tokens.space.md },
+  footer: { marginTop: tokens.space.sm, fontSize: 12, color: tokens.color.textSecondary },
+  retryText: { color: '#1a73e8', fontWeight: '600', marginTop: 8 },
 });
