@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { isAuthRoute } from '../lib/navigation';
+import { getCommuteContext } from '../lib/api/commuteProfile';
 import { Spinner } from '../components/Spinner';
 import { tokens } from '../theme/tokens';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -32,14 +33,13 @@ export default function RootLayout() {
     let mounted = true;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
-    const loadProfile = async (userId: string): Promise<Profile | null> => {
-      const { data, error: profileError } = await supabase
-        .from('users')
-        .select('nearest_rank_id, username')
-        .eq('id', userId)
-        .single();
-      if (profileError) throw profileError;
-      return data as Profile | null;
+    const loadProfile = async (): Promise<Profile | null> => {
+      const result = await getCommuteContext();
+      if (!result.ok) throw new Error(result.message);
+      return {
+        nearest_rank_id: result.context.nearestRank?.id ?? null,
+        username: result.context.username ?? null,
+      };
     };
 
     const init = async () => {
@@ -55,7 +55,7 @@ export default function RootLayout() {
         setSession(sess);
 
         if (sess?.user) {
-          const prof = await loadProfile(sess.user.id);
+          const prof = await loadProfile();
           if (mounted) setProfile(prof);
         }
         setError(null);
@@ -81,7 +81,7 @@ export default function RootLayout() {
 
       // Set session and profile together so sign-in never briefly redirects a
       // user with a complete profile to the nearest-rank screen.
-      void loadProfile(sess.user.id)
+      void loadProfile()
         .then((prof) => {
           if (!mounted) return;
           setProfile(prof);
