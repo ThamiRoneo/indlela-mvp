@@ -57,7 +57,7 @@ export function createCommuteProfile(deps: CommuteProfileDeps) {
 
   async function getCommuteContext() {
     const user = await deps.auth.getCurrentUser();
-    if (!user) return { ok: false as const, reason: 'unauthenticated' as const, message: messages.profile.saveError };
+    if (!user) return { ok: false as const, reason: 'unauthenticated' as const, message: messages.navigation.loginExpired };
     try {
       const context = await deps.repo.getCommuteContext(user.id, user.email);
       return { ok: true as const, context };
@@ -90,7 +90,7 @@ export function createCommuteProfile(deps: CommuteProfileDeps) {
 
   async function setNearestRank(rankId: string, username?: string): Promise<SetNearestRankResult> {
     const user = await deps.auth.getCurrentUser();
-    if (!user) return { ok: false, reason: 'unauthenticated', message: messages.rank.loadError };
+    if (!user) return { ok: false, reason: 'unauthenticated', message: messages.navigation.loginExpired };
     try {
       await deps.repo.setNearestRank(user.id, rankId, username);
       return { ok: true };
