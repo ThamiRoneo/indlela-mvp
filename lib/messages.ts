@@ -86,12 +86,14 @@ export const messages = {
     empty: 'No fare alerts. Your routes are stable.',
     loadError: "Couldn't load alerts. Try again.",
     offlineCached: 'Offline - showing cached alerts',
+    offlineNoCache: 'No cached alerts available. Connect to internet to load alerts.',
     fuelIncrease: 'Fares may increase soon. Check updated fares for your rank.',
   },
   activity: {
     empty: 'No activity yet. When you report fares or receive alerts, you\'ll see them here.',
     loadError: "Couldn't load activity. Try again.",
     offlineCached: 'Offline - showing cached activity',
+    offlineNoCache: 'No cached activity available. Connect to internet to load activity.',
   },
   navigation: {
     loginExpired: 'Please log in again.',

@@ -1,8 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
-import NetInfo from '@react-native-community/netinfo';
 import { Fuel, CheckCircle2, AlertCircle, WifiOff } from 'lucide-react-native';
-import { viewAlerts } from '../../lib/api/activity';
+import { listFareAlerts, type ActivityItem } from '../../lib/api/activity';
 import { messages } from '../../lib/messages';
 import { tokens } from '../../theme/tokens';
 import { TopAppBar } from '../../components/TopAppBar';
@@ -12,34 +11,31 @@ import { Banner } from '../../components/Banner';
 import { daysAgo } from '../../lib/rules/fare';
 
 export default function FareAlerts() {
-  const [alerts, setAlerts] = useState<any[]>([]);
+  const [alerts, setAlerts] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [offline, setOffline] = useState(false);
+  const [source, setSource] = useState<'live' | 'cache' | null>(null);
+  const [offlineNoCache, setOfflineNoCache] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-    try {
-      const connected = await NetInfo.fetch();
-      if (!connected.isConnected) {
-        setOffline(true);
-        setLoading(false);
-        return;
+    setOfflineNoCache(false);
+    const result = await listFareAlerts();
+    if (!result.ok) {
+      if (result.reason === 'offline_no_cache') {
+        setOfflineNoCache(true);
+        setAlerts([]);
+        setSource(null);
+      } else {
+        setError(result.message);
       }
-      setOffline(false);
-      const { data, error: alertsError } = await viewAlerts();
-      if (alertsError) {
-        setError(messages.alerts.loadError);
-        setLoading(false);
-        return;
-      }
-      setAlerts(data || []);
       setLoading(false);
-    } catch {
-      setError(messages.alerts.loadError);
-      setLoading(false);
+      return;
     }
+    setAlerts(result.items);
+    setSource(result.source);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -47,7 +43,7 @@ export default function FareAlerts() {
     load();
   }, [load]);
 
-  const renderAlertCard = (alert: any, isCached = false) => (
+  const renderAlertCard = (alert: ActivityItem, isCached = false) => (
     <View key={alert.id || alert.description} style={[styles.alertCard, isCached && styles.cachedCard]}>
       <View style={styles.alertHeader}>
         <View style={styles.alertHeaderLeft}>
@@ -61,10 +57,6 @@ export default function FareAlerts() {
         <Text style={styles.alertMetaText}>{daysAgo(alert.created_at)} days ago</Text>
       </View>
       <Text style={styles.alertDescription}>&quot;{alert.description}&quot;</Text>
-      <View style={styles.alertRoute}>
-        <Text style={styles.alertRouteLabel}>→ Route:</Text>
-        <Text style={styles.alertRouteValue}>{alert.route || 'Rustenburg ⮞ Johannesburg Park Station'}</Text>
-      </View>
     </View>
   );
 
@@ -99,28 +91,24 @@ export default function FareAlerts() {
     );
   }
 
-  if (offline) {
+  if (offlineNoCache) {
     return (
       <View style={styles.container}>
         <TopAppBar title="Fare Alerts" actionLabel="👤" />
-        <View style={styles.bannerContainer}>
-          <Banner
-            variant="alert"
-            icon={<WifiOff size={18} color="#b06000" strokeWidth={2} />}
-          >
-            {messages.alerts.offlineCached}
-          </Banner>
+        <View style={styles.emptyContainer}>
+          <View style={styles.offlineIconBadge}>
+            <WifiOff size={28} color="#b06000" strokeWidth={2} />
+          </View>
+          <Text style={styles.emptyTitle}>{messages.alerts.offlineNoCache}</Text>
+          <Text style={styles.emptySubtitle}>
+            Connect to the internet and try again.
+          </Text>
+          <View style={styles.refreshButton}>
+            <Button variant="primary" onPress={load}>
+              Retry
+            </Button>
+          </View>
         </View>
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-          {alerts.length > 0 ? (
-            alerts.map((alert) => renderAlertCard(alert, true))
-          ) : (
-            renderEmpty()
-          )}
-          {alerts.length > 0 && (
-            <Text style={styles.disclaimerText}>&quot;Alerts shown when fuel prices rise by 5% or more in 30 days.&quot;</Text>
-          )}
-        </ScrollView>
       </View>
     );
   }
@@ -151,16 +139,32 @@ export default function FareAlerts() {
     return (
       <View style={styles.container}>
         <TopAppBar title="Fare Alerts" actionLabel="👤" />
+        {source === 'cache' && (
+          <View style={styles.bannerContainer}>
+            <Banner variant="alert" icon={<WifiOff size={18} color="#b06000" strokeWidth={2} />}>
+              {messages.alerts.offlineCached}
+            </Banner>
+          </View>
+        )}
         {renderEmpty()}
       </View>
     );
   }
 
+  const isCached = source === 'cache';
+
   return (
     <View style={styles.container}>
       <TopAppBar title="Fare Alerts" actionLabel="👤" />
+      {isCached && (
+        <View style={styles.bannerContainer}>
+          <Banner variant="alert" icon={<WifiOff size={18} color="#b06000" strokeWidth={2} />}>
+            {messages.alerts.offlineCached}
+          </Banner>
+        </View>
+      )}
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-        {alerts.map((alert) => renderAlertCard(alert))}
+        {alerts.map((alert) => renderAlertCard(alert, isCached))}
         <Text style={styles.disclaimerText}>&quot;Alerts shown when fuel prices rise by 5% or more in 30 days.&quot;</Text>
       </ScrollView>
     </View>
@@ -187,7 +191,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 8,
   },
-  emptyIconText: { fontSize: 28, color: '#137333', fontWeight: '700' },
   errorIconBadge: {
     width: 48,
     height: 48,
@@ -197,7 +200,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 8,
   },
-  errorIconText: { fontSize: 24, fontWeight: '700', color: '#ea4335' },
+  offlineIconBadge: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#fef7e0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
   emptyTitle: { fontSize: tokens.font.h3.size, fontWeight: '700', color: tokens.color.text, textAlign: 'center' },
   emptySubtitle: { fontSize: tokens.font.body.size, color: tokens.color.textSecondary, textAlign: 'center', lineHeight: 20 },
   refreshButton: { marginTop: tokens.space.sm, alignSelf: 'center' },
@@ -233,7 +244,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   fuelIcon: {
-    fontSize: 16,
     marginRight: 6,
   },
   alertPill: {
@@ -255,30 +265,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: tokens.color.textSecondary,
   },
+  alertMetaText: {
+    fontSize: tokens.font.caption.size,
+    color: tokens.color.textSecondary,
+  },
   alertDescription: {
     fontSize: tokens.font.body.size,
     fontWeight: '600',
     color: tokens.color.text,
-    marginVertical: 4,
-  },
-  alertRoute: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  alertRouteLabel: {
-    fontSize: tokens.font.caption.size,
-    color: tokens.color.textSecondary,
-    marginRight: tokens.space.xs,
-    fontWeight: '500',
-  },
-  alertRouteValue: {
-    fontSize: tokens.font.caption.size,
-    fontWeight: '600',
-    color: tokens.color.text,
-  },
-  alertMetaText: {
-    fontSize: tokens.font.caption.size,
-    color: tokens.color.textSecondary,
+    marginTop: tokens.space.xs,
   },
 });

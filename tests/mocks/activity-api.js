@@ -1,5 +1,6 @@
-const viewActivity = jest.fn(() => Promise.resolve({ data: [], error: null }));
-const viewAlerts = jest.fn(() => Promise.resolve({ data: [], error: null }));
+const listRecentActivity = jest.fn(() => Promise.resolve({ ok: true, items: [], source: 'live' }));
+const listFareAlerts = jest.fn(() => Promise.resolve({ ok: true, items: [], source: 'live' }));
+const createActivity = jest.fn();
 
-module.exports = { viewActivity, viewAlerts };
-module.exports.default = { viewActivity, viewAlerts };
+module.exports = { listRecentActivity, listFareAlerts, createActivity };
+module.exports.default = { listRecentActivity, listFareAlerts, createActivity };

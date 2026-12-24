@@ -1,19 +1,13 @@
 import renderer, { act } from 'react-test-renderer';
 import React from 'react';
-import NetInfo from '@react-native-community/netinfo';
 
-jest.mock('../../lib/supabase', () => {
-  const { SupabaseClient } = jest.requireMock('../../tests/mocks/supabase');
-  return { supabase: SupabaseClient };
-});
 jest.mock('../../lib/api/activity', () => {
   const m = jest.requireMock('../../tests/mocks/activity-api');
-  return { viewActivity: m.viewActivity, viewAlerts: m.viewAlerts };
+  return { listRecentActivity: m.listRecentActivity, listFareAlerts: m.listFareAlerts };
 });
 
 import Activity from '../../app/(tabs)/activity';
-import { supabase } from '../../lib/supabase';
-import { viewActivity } from '../../lib/api/activity';
+import { listRecentActivity } from '../../lib/api/activity';
 import { messages } from '../../lib/messages';
 
 const mount = (element: React.ReactElement) => {
@@ -26,24 +20,10 @@ const mount = (element: React.ReactElement) => {
 const flush = () => act(async () => {});
 const toJson = (tree: any) => JSON.stringify(tree.toJSON());
 
-const chainQuery = (resolved: any) => {
-  const chain: any = {
-    select: jest.fn(),
-    eq: jest.fn(),
-    single: jest.fn().mockResolvedValue(resolved),
-  };
-  chain.select.mockReturnValue(chain);
-  chain.eq.mockReturnValue(chain);
-  return chain;
-};
-
 describe('T-S10 Activity', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
-    (supabase.auth.getUser as jest.Mock).mockResolvedValue({ data: { user: { id: 'u1' } } });
-    (viewActivity as jest.Mock).mockResolvedValue({ data: [], error: null });
-    (supabase.from as jest.Mock).mockReturnValue(chainQuery({ data: null, error: null }));
+    (listRecentActivity as jest.Mock).mockResolvedValue({ ok: true, items: [], source: 'live' });
   });
 
   it('T-S10-1: empty → "No activity yet..."', async () => {
@@ -53,12 +33,13 @@ describe('T-S10 Activity', () => {
   });
 
   it('T-S10-1: activity list shows descriptions', async () => {
-    (viewActivity as jest.Mock).mockResolvedValue({
-      data: [
+    (listRecentActivity as jest.Mock).mockResolvedValue({
+      ok: true,
+      source: 'live',
+      items: [
         { id: 'a1', type: 'fare_report', description: 'Fare reported for a route from your nearest rank.', created_at: new Date().toISOString() },
         { id: 'a2', type: 'alert_received', description: 'Fares may increase soon. Check updated fares for your rank.', created_at: new Date().toISOString() },
       ],
-      error: null,
     });
 
     const tree = mount(<Activity />);
@@ -71,18 +52,18 @@ describe('T-S10 Activity', () => {
   it('T-S10-1: loading shows spinner', async () => {
     let resolve: any;
     const pending = new Promise((r) => { resolve = r; });
-    (viewActivity as jest.Mock).mockReturnValue(pending);
+    (listRecentActivity as jest.Mock).mockReturnValue(pending);
 
     const tree = mount(<Activity />);
     expect(toJson(tree)).toContain('Loading activity...');
 
-    resolve({ data: [], error: null });
+    resolve({ ok: true, items: [], source: 'live' });
     await flush();
     expect(toJson(tree)).toContain(messages.activity.empty);
   });
 
   it('T-S10-1: error shows "Could not load activity" + Retry', async () => {
-    (viewActivity as jest.Mock).mockResolvedValue({ data: null, error: messages.activity.loadError });
+    (listRecentActivity as jest.Mock).mockResolvedValue({ ok: false, reason: 'load_error', message: messages.activity.loadError });
 
     const tree = mount(<Activity />);
     await flush();
@@ -91,12 +72,30 @@ describe('T-S10 Activity', () => {
     expect(toJson(tree)).toContain('Retry');
   });
 
-  it('T-S10-1: offline → "Offline - showing cached activity"', async () => {
-    (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({ isConnected: false });
+  it('T-S10-1: offline with warm cache shows cached items + cached banner', async () => {
+    (listRecentActivity as jest.Mock).mockResolvedValue({
+      ok: true,
+      source: 'cache',
+      items: [{ id: 'a1', type: 'fare_report', description: 'Cached fare report.', created_at: new Date().toISOString() }],
+    });
 
     const tree = mount(<Activity />);
     await flush();
 
-    expect(toJson(tree)).toContain(messages.activity.offlineCached);
+    const json = toJson(tree);
+    expect(json).toContain(messages.activity.offlineCached);
+    expect(json).toContain('Cached fare report.');
+  });
+
+  it('T-S10-1: offline without cache shows offline-no-cache state', async () => {
+    (listRecentActivity as jest.Mock).mockResolvedValue({ ok: false, reason: 'offline_no_cache', message: messages.activity.offlineNoCache });
+
+    const tree = mount(<Activity />);
+    await flush();
+
+    const json = toJson(tree);
+    expect(json).toContain(messages.activity.offlineNoCache);
+    expect(json).toContain('Retry');
+    expect(json).not.toContain(messages.activity.offlineCached);
   });
 });

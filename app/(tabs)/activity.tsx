@@ -1,6 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
-import NetInfo from '@react-native-community/netinfo';
 import {
   FileCheck2,
   Bell,
@@ -12,7 +11,7 @@ import {
   WifiOff,
   AlertCircle,
 } from 'lucide-react-native';
-import { viewActivity } from '../../lib/api/activity';
+import { listRecentActivity, type ActivityItem } from '../../lib/api/activity';
 import { messages } from '../../lib/messages';
 import { tokens } from '../../theme/tokens';
 import { TopAppBar } from '../../components/TopAppBar';
@@ -63,34 +62,31 @@ const activityIcon = (type: string) => {
 };
 
 export default function Activity() {
-  const [activities, setActivities] = useState<any[]>([]);
+  const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [offline, setOffline] = useState(false);
+  const [source, setSource] = useState<'live' | 'cache' | null>(null);
+  const [offlineNoCache, setOfflineNoCache] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-    try {
-      const connected = await NetInfo.fetch();
-      if (!connected.isConnected) {
-        setOffline(true);
-        setLoading(false);
-        return;
+    setOfflineNoCache(false);
+    const result = await listRecentActivity();
+    if (!result.ok) {
+      if (result.reason === 'offline_no_cache') {
+        setOfflineNoCache(true);
+        setActivities([]);
+        setSource(null);
+      } else {
+        setError(result.message);
       }
-      setOffline(false);
-      const { data, error: activityError } = await viewActivity();
-      if (activityError) {
-        setError(messages.activity.loadError);
-        setLoading(false);
-        return;
-      }
-      setActivities(data || []);
       setLoading(false);
-    } catch {
-      setError(messages.activity.loadError);
-      setLoading(false);
+      return;
     }
+    setActivities(result.items);
+    setSource(result.source);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -98,7 +94,7 @@ export default function Activity() {
     load();
   }, [load]);
 
-  const renderActivityItem = (activity: any) => {
+  const renderActivityItem = (activity: ActivityItem) => {
     const { bg, icon } = activityIcon(activity.type);
     return (
       <View key={activity.id || activity.description} style={styles.card}>
@@ -141,33 +137,24 @@ export default function Activity() {
     );
   }
 
-  if (offline) {
+  if (offlineNoCache) {
     return (
       <View style={styles.container}>
         <TopAppBar title="Activity" actionLabel="👤" />
-        <View style={styles.bannerContainer}>
-          <Banner
-            variant="alert"
-            icon={<WifiOff size={18} color="#b06000" strokeWidth={2} />}
-          >
-            {messages.activity.offlineCached}
-          </Banner>
+        <View style={styles.emptyContainer}>
+          <View style={styles.offlineIconBadge}>
+            <WifiOff size={28} color="#b06000" strokeWidth={2} />
+          </View>
+          <Text style={styles.emptyTitle}>{messages.activity.offlineNoCache}</Text>
+          <Text style={styles.emptySubtitle}>
+            Connect to the internet and try again.
+          </Text>
+          <View style={styles.refreshButton}>
+            <Button variant="primary" onPress={load}>
+              Retry
+            </Button>
+          </View>
         </View>
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-          {activities.length > 0 ? (
-            <>
-              <View style={styles.recentHeader}>
-                <Text style={styles.recentTitle}>Recent activity</Text>
-                <View style={styles.cachedBadge}>
-                  <Text style={styles.cachedBadgeText}>Cached ({activities.length})</Text>
-                </View>
-              </View>
-              {activities.map((activity) => renderActivityItem(activity))}
-            </>
-          ) : (
-            renderEmpty()
-          )}
-        </ScrollView>
       </View>
     );
   }
@@ -198,6 +185,13 @@ export default function Activity() {
     return (
       <View style={styles.container}>
         <TopAppBar title="Activity" actionLabel="👤" />
+        {source === 'cache' && (
+          <View style={styles.bannerContainer}>
+            <Banner variant="alert" icon={<WifiOff size={18} color="#b06000" strokeWidth={2} />}>
+              {messages.activity.offlineCached}
+            </Banner>
+          </View>
+        )}
         {renderEmpty()}
       </View>
     );
@@ -206,12 +200,25 @@ export default function Activity() {
   return (
     <View style={styles.container}>
       <TopAppBar title="Activity" actionLabel="👤" />
+      {source === 'cache' && (
+        <View style={styles.bannerContainer}>
+          <Banner variant="alert" icon={<WifiOff size={18} color="#b06000" strokeWidth={2} />}>
+            {messages.activity.offlineCached}
+          </Banner>
+        </View>
+      )}
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         <View style={styles.recentHeader}>
           <Text style={styles.recentTitle}>Recent activity</Text>
-          <View style={styles.pillBadge}>
-            <Text style={styles.pillText}>{activities.length} entries</Text>
-          </View>
+          {source === 'cache' ? (
+            <View style={styles.cachedBadge}>
+              <Text style={styles.cachedBadgeText}>Cached ({activities.length})</Text>
+            </View>
+          ) : (
+            <View style={styles.pillBadge}>
+              <Text style={styles.pillText}>{activities.length} entries</Text>
+            </View>
+          )}
         </View>
         {activities.map((activity) => renderActivityItem(activity))}
       </ScrollView>
@@ -269,45 +276,34 @@ const styles = StyleSheet.create({
     color: '#b06000',
   },
   card: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e8eaed',
+    flexDirection: 'row',
+    backgroundColor: tokens.color.surface,
     borderRadius: 8,
+    borderWidth: 1,
+    borderColor: tokens.color.border,
     padding: tokens.space.md,
     marginBottom: tokens.space.sm,
-    flexDirection: 'row',
     alignItems: 'flex-start',
   },
   iconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: tokens.space.md,
-  },
-  iconGlyph: {
-    fontSize: 18,
+    marginRight: tokens.space.sm,
   },
   itemBody: {
     flex: 1,
-    justifyContent: 'center',
   },
   itemLabel: {
     fontSize: tokens.font.body.size,
-    fontWeight: '600',
     color: tokens.color.text,
-    marginBottom: tokens.space.xs,
-    lineHeight: 20,
+    marginBottom: 4,
   },
   timeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  clockIcon: {
-    fontSize: tokens.font.caption.size,
-    color: tokens.color.textSecondary,
-    marginRight: 4,
   },
   itemTime: {
     fontSize: tokens.font.caption.size,
@@ -321,6 +317,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: tokens.font.body.size,
+    fontWeight: '600',
     color: tokens.color.text,
   },
   loadingSubtitle: {
@@ -328,26 +325,24 @@ const styles = StyleSheet.create({
     color: tokens.color.textSecondary,
   },
   emptyContainer: {
+    flex: 1,
     padding: tokens.space.xl,
     alignItems: 'center',
+    justifyContent: 'center',
     gap: tokens.space.md,
-    marginTop: tokens.space.xl,
   },
   emptyIconBadge: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: '#e8f0fe',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: tokens.space.sm,
-  },
-  emptyIconText: {
-    fontSize: 28,
+    marginBottom: 8,
   },
   emptyTitle: {
     fontSize: tokens.font.h3.size,
-    fontWeight: '600',
+    fontWeight: '700',
     color: tokens.color.text,
     textAlign: 'center',
   },
@@ -355,20 +350,25 @@ const styles = StyleSheet.create({
     fontSize: tokens.font.body.size,
     color: tokens.color.textSecondary,
     textAlign: 'center',
+    lineHeight: 20,
   },
   errorIconBadge: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: '#fce8e6',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: tokens.space.sm,
+    marginBottom: 8,
   },
-  errorIconText: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#ea4335',
+  offlineIconBadge: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#fef7e0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
   },
   refreshButton: {
     marginTop: tokens.space.sm,
