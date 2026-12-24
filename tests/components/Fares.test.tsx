@@ -6,10 +6,6 @@ const mockRouterPush = jest.requireMock('expo-router').router.push as jest.Mock;
 
 jest.mock('../../lib/api/fares', () => ({
   listFaresForCurrentRank: jest.fn(),
-  viewFares: jest.fn(),
-  getCachedFares: jest.fn(),
-  reportFare: jest.fn(),
-  viewFareAlerts: jest.fn(),
 }));
 
 import Fares from '../../app/(tabs)/fares';

@@ -63,7 +63,7 @@ async function seedRankRoute() {
 }
 
 describe('T-US8-1 Fare alerts integration', () => {
-  it('viewFareAlerts returns fuelAlert true when price up >= 5% (BR7)', async () => {
+  it('fuel_price_check sets rank fuel_alert_active when price up >= 5% (BR7)', async () => {
     const { userClient } = await signUpAndSignIn(`us8-${Date.now()}@example.com`);
     await resetFuelAlertState();
     const baselineDate = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -77,7 +77,7 @@ describe('T-US8-1 Fare alerts integration', () => {
     expect(ranks![0].fuel_alert_active).toBe(true);
   });
 
-  it('viewFareAlerts does not flag when price change is below 5%', async () => {
+  it('fuel_price_check keeps rank fuel_alert_active false when price change is below 5%', async () => {
     const { userClient } = await signUpAndSignIn(`us8b-${Date.now()}@example.com`);
     await resetFuelAlertState();
     const baselineDate = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
