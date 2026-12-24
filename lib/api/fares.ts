@@ -19,11 +19,22 @@ export type ListFaresResult =
   | { ok: true; rankName: string; reports: FareReport[]; source: 'live' | 'cache'; fuelAlertActive: boolean }
   | { ok: false; reason: 'unauthenticated' | 'no_rank' | 'offline_no_cache' | 'load_error'; message: string };
 
+export type ReportFormResult =
+  | { ok: true; ranks: Array<{ id: string; name: string }>; routes: Array<{ id: string; destination: string }> }
+  | { ok: false; reason: 'offline' | 'load_error'; message: string };
+
+export type SubmitReportResult =
+  | { ok: true; route: string }
+  | { ok: false; reason: 'offline' | 'daily_limit' | 'validation_error' | 'submit_error'; message: string };
+
 type RawFare = { id: string; route_id: string; destination: string; amount_zar: number; created_at: string };
 
 export type FaresRepo = {
   getCurrentRank: (userId: string) => Promise<{ id: string; name: string; fuelAlertActive: boolean } | null>;
   listFares: (rankId: string) => Promise<RawFare[]>;
+  listRanks: () => Promise<Array<{ id: string; name: string }>>;
+  listRoutes: (rankId: string) => Promise<Array<{ id: string; destination: string }>>;
+  submitFare: (rankId: string, routeId: string, amountZar: number) => Promise<{ error: { code?: string; message?: string } | null }>;
 };
 
 export type FaresCacheStore = {
@@ -88,7 +99,32 @@ export function createFares(deps: FaresDeps) {
       return { ok: false, reason: 'load_error', message: messages.fares.loadError };
     }
   }
-  return { listFaresForCurrentRank };
+  async function getReportForm(rankId?: string): Promise<ReportFormResult> {
+    try {
+      if (!(await deps.isOnline())) return { ok: false, reason: 'offline', message: messages.fares.offlineSubmit };
+      const ranks = await deps.repo.listRanks();
+      const routes = rankId ? await deps.repo.listRoutes(rankId) : [];
+      return { ok: true, ranks, routes };
+    } catch {
+      return { ok: false, reason: 'load_error', message: messages.fares.loadError };
+    }
+  }
+
+  async function submitReport(input: { rankId: string; routeId: string; amountZar: number; routeLabel: string }): Promise<SubmitReportResult> {
+    if (!input.rankId || !input.routeId || !Number.isFinite(input.amountZar) || input.amountZar <= 0) {
+      return { ok: false, reason: 'validation_error', message: messages.fares.submitError };
+    }
+    if (!(await deps.isOnline())) return { ok: false, reason: 'offline', message: messages.fares.offlineSubmit };
+    const { error } = await deps.repo.submitFare(input.rankId, input.routeId, input.amountZar);
+    if (error) {
+      const code = (error.code || error.message || '').toLowerCase();
+      if (code.includes('rate_limit') || code.includes('daily')) return { ok: false, reason: 'daily_limit', message: messages.fares.reportLimit };
+      return { ok: false, reason: 'submit_error', message: messages.fares.submitError };
+    }
+    return { ok: true, route: input.routeLabel };
+  }
+
+  return { listFaresForCurrentRank, getReportForm, submitReport };
 }
 
 const defaultFares = createFares({
@@ -110,6 +146,20 @@ const defaultFares = createFares({
       if (error) throw error;
       return (data || []).map((r: any) => ({ id: r.id, route_id: r.route_id, destination: r.routes?.destination || 'Unknown route', amount_zar: r.amount_zar, created_at: r.created_at }));
     },
+    async listRanks() {
+      const { data, error } = await supabase.from('ranks').select('id, name').order('name');
+      if (error) throw error;
+      return (data || []) as Array<{ id: string; name: string }>;
+    },
+    async listRoutes(rankId: string) {
+      const { data, error } = await supabase.from('routes').select('id, destination').eq('rank_id', rankId);
+      if (error) throw error;
+      return (data || []) as Array<{ id: string; destination: string }>;
+    },
+    async submitFare(rankId: string, routeId: string, amountZar: number) {
+      const { error } = await supabase.from('fare_reports').insert({ rank_id: rankId, route_id: routeId, amount_zar: amountZar });
+      return { error: error ? { code: (error as any).code, message: (error as any).message } : null };
+    },
   },
   cache: {
     async read(rankId: string) {
@@ -124,6 +174,8 @@ const defaultFares = createFares({
 });
 
 export const listFaresForCurrentRank = () => defaultFares.listFaresForCurrentRank();
+export const getReportForm = (rankId?: string) => defaultFares.getReportForm(rankId);
+export const submitReport = (input: { rankId: string; routeId: string; amountZar: number; routeLabel: string }) => defaultFares.submitReport(input);
 
 // Compat wrapper (legacy callers/tests)
 export async function viewFares(rankId: string): Promise<{ data: FareReport[] | null; error: string | null }> {
