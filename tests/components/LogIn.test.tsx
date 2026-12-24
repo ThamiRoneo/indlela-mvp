@@ -2,13 +2,14 @@ import renderer, { act } from 'react-test-renderer';
 import React from 'react';
 import { TextInput, TouchableOpacity } from '../../tests/mocks/react-native';
 
-jest.mock('../../lib/supabase', () => {
-  const { SupabaseClient } = jest.requireMock('../../tests/mocks/supabase');
-  return { supabase: SupabaseClient };
-});
+jest.mock('../../lib/api/auth', () => ({
+  signIn: jest.fn(),
+  resendSignupVerification: jest.fn(),
+  resolvePostAuthDestinationForCurrentUser: jest.fn(),
+}));
 
 import LogIn from '../../app/(auth)/log-in';
-import { supabase } from '../../lib/supabase';
+import { signIn, resendSignupVerification, resolvePostAuthDestinationForCurrentUser } from '../../lib/api/auth';
 import { messages } from '../../lib/messages';
 
 const mount = (element: React.ReactElement) => {
@@ -46,20 +47,9 @@ describe('T-US3 Log In', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValue({
-      data: { user: { id: 'u1' }, session: {} },
-      error: null,
-    });
-    (supabase.from as jest.Mock).mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        eq: jest.fn().mockReturnValue({
-          single: jest.fn().mockResolvedValue({
-            data: { nearest_rank_id: null, username: null },
-            error: null,
-          }),
-        }),
-      }),
-    });
+    (signIn as jest.Mock).mockResolvedValue({ ok: true });
+    (resolvePostAuthDestinationForCurrentUser as jest.Mock).mockResolvedValue({ ok: true, destination: 'set-nearest-rank' });
+    (resendSignupVerification as jest.Mock).mockResolvedValue({ ok: true });
   });
 
   it('T-US3-1: correct credentials → S4 when no rank set', async () => {
@@ -79,17 +69,19 @@ describe('T-US3 Log In', () => {
     await act(async () => {});
     await act(async () => {});
 
-    expect(supabase.auth.signInWithPassword).toHaveBeenCalledWith({
+    expect(signIn).toHaveBeenCalledWith({
       email: 'lerato@example.com',
       password: 'Password1',
     });
+    expect(resolvePostAuthDestinationForCurrentUser).toHaveBeenCalled();
     expect(nav.navigate).toHaveBeenCalledWith('/set-nearest-rank');
   });
 
   it('T-US3-2: unverified email → verify message + Resend email link', async () => {
-    (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValueOnce({
-      data: { user: null, session: null },
-      error: { message: 'Email not confirmed' },
+    (signIn as jest.Mock).mockResolvedValueOnce({
+      ok: false,
+      reason: 'unverified_email',
+      message: messages.auth.emailUnverified,
     });
 
     const tree = mount(<LogIn navigation={nav as any} />);
@@ -111,9 +103,10 @@ describe('T-US3 Log In', () => {
   });
 
   it('T-US3-3: 5 wrong passwords → too many attempts message', async () => {
-    (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValueOnce({
-      data: { user: null, session: null },
-      error: { message: 'Too many attempts' },
+    (signIn as jest.Mock).mockResolvedValueOnce({
+      ok: false,
+      reason: 'rate_limited',
+      message: messages.auth.tooManyAttempts,
     });
 
     const tree = mount(<LogIn navigation={nav as any} />);

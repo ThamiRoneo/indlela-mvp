@@ -3,13 +3,12 @@ import React from 'react';
 import { TouchableOpacity } from '../../tests/mocks/react-native';
 import NetInfo from '@react-native-community/netinfo';
 
-jest.mock('../../lib/supabase', () => {
-  const { SupabaseClient } = jest.requireMock('../../tests/mocks/supabase');
-  return { supabase: SupabaseClient };
-});
+jest.mock('../../lib/api/auth', () => ({
+  deleteAccount: jest.fn(),
+}));
 
 import DeleteAccount from '../../app/modals/delete-account';
-import { supabase } from '../../lib/supabase';
+import { deleteAccount } from '../../lib/api/auth';
 import { messages } from '../../lib/messages';
 
 const mount = (element: React.ReactElement) => {
@@ -38,7 +37,7 @@ describe('T-M1 Delete Account', () => {
   it('T-M1-1: confirmation dialog, spinner on delete, success → Account deleted.', async () => {
     let resolveInvoke: any;
     const invokePromise = new Promise((res) => { resolveInvoke = res; });
-    (supabase.functions.invoke as jest.Mock).mockReturnValue(invokePromise);
+    (deleteAccount as jest.Mock).mockReturnValue(invokePromise);
 
     const tree = mount(<DeleteAccount onDismiss={onDismiss} />);
     expect(toJson(tree)).toContain('Delete account');
@@ -53,7 +52,7 @@ describe('T-M1 Delete Account', () => {
     expect(toJson(tree)).toContain('Deleting');
     expect(toJson(tree)).toContain('Please wait');
 
-    resolveInvoke({ error: null });
+    resolveInvoke({ ok: true });
     await flush();
     await flush();
     expect(toJson(tree)).toContain(messages.deleteAccount.success);
@@ -68,7 +67,7 @@ describe('T-M1 Delete Account', () => {
   it('T-M1-2: delete fails → error message + Retry', async () => {
     let resolveInvoke: any;
     const invokePromise = new Promise((res) => { resolveInvoke = res; });
-    (supabase.functions.invoke as jest.Mock).mockReturnValue(invokePromise);
+    (deleteAccount as jest.Mock).mockReturnValue(invokePromise);
 
     const tree = mount(<DeleteAccount onDismiss={onDismiss} />);
     const touchables = findTouchables(tree);
@@ -78,7 +77,7 @@ describe('T-M1 Delete Account', () => {
     await flush();
     expect(toJson(tree)).toContain('Please wait');
 
-    resolveInvoke({ error: new Error('down') } as any);
+    resolveInvoke({ ok: false, reason: 'unknown', message: messages.deleteAccount.deleteError });
     await flush();
     await flush();
     expect(toJson(tree)).toContain(messages.deleteAccount.deleteError);
@@ -94,7 +93,7 @@ describe('T-M1 Delete Account', () => {
       retry.props.onPress();
     });
     await flush();
-    expect(supabase.functions.invoke).toHaveBeenCalledTimes(2);
+    expect(deleteAccount).toHaveBeenCalledTimes(2);
   });
 
   it('T-M1-3: offline → No connection warning + disabled Delete button', async () => {

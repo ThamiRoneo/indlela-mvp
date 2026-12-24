@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
-import { supabase } from '../../lib/supabase';
+import { deleteAccount as deleteAccountCommand } from '../../lib/api/auth';
 import { messages } from '../../lib/messages';
 import { tokens } from '../../theme/tokens';
 import { Modal } from '../../components/Modal';
@@ -21,10 +21,10 @@ export default function DeleteAccount({ onDismiss }: DeleteAccountProps) {
     setError(null);
     setLoading(true);
     try {
-      const { error: fnError } = await supabase.functions.invoke('delete-account', {});
+      const result = await deleteAccountCommand();
       setLoading(false);
-      if (fnError) {
-        setError(messages.deleteAccount.deleteError);
+      if (!result.ok) {
+        setError(result.message);
         return;
       }
       setSuccess(true);
@@ -126,7 +126,7 @@ export default function DeleteAccount({ onDismiss }: DeleteAccountProps) {
     >
       {error && (
         <View style={styles.errorBox}>
-          <Text style={styles.errorText}>Couldn&apos;t delete account. Try again.</Text>
+          <Text style={styles.errorText}>{error}</Text>
         </View>
       )}
     </Modal>

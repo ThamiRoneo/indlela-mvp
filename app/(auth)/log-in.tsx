@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, TouchableOpacity, KeyboardAvoidingView, ScrollView, Platform, StyleSheet } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
-import { supabase } from '../../lib/supabase';
+import { signIn as signInCommand, resendSignupVerification, resolvePostAuthDestinationForCurrentUser } from '../../lib/api/auth';
 import { messages } from '../../lib/messages';
 import { tokens } from '../../theme/tokens';
 import { Button } from '../../components/Button';
@@ -32,28 +32,20 @@ export default function LogIn({ navigation }: LogInProps = {}) {
     setResendStatus(null);
     setLoading(true);
     try {
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-      if (signInError) {
-        if (signInError.message.includes('Email not confirmed') || signInError.message.includes('not confirmed')) {
-          setError(messages.auth.emailUnverified);
-        } else if (signInError.message.includes('Too many attempts')) {
-          setError(messages.auth.tooManyAttempts);
-        } else {
-          setError(messages.auth.noConnection);
-        }
+      const result = await signInCommand({ email, password });
+      if (!result.ok) {
+        setError(result.message);
         setLoading(false);
         return;
       }
-      const { data: profile } = await supabase
-        .from('users')
-        .select('nearest_rank_id, username')
-        .eq('id', data.user!.id)
-        .single();
-      if (!profile?.nearest_rank_id || !profile?.username) {
+      const destination = await resolvePostAuthDestinationForCurrentUser();
+      if (!destination.ok) {
+        // Session is valid but profile gate failed to resolve; send to rank setup as safe fallback.
         navigation?.navigate('/set-nearest-rank');
-      } else {
-        navigation?.navigate('/(tabs)/index');
+        setLoading(false);
+        return;
       }
+      navigation?.navigate(destination.destination === 'tabs' ? '/(tabs)/index' : '/set-nearest-rank');
     } catch {
       setError(messages.auth.noConnection);
       setLoading(false);
@@ -65,18 +57,11 @@ export default function LogIn({ navigation }: LogInProps = {}) {
       navigation?.navigate('(auth)/forgot-password');
       return;
     }
-    try {
-      const { error: resendError } = await supabase.auth.resend({
-        type: 'signup',
-        email,
-      });
-      if (resendError) {
-        setResendStatus('Could not resend email.');
-      } else {
-        setResendStatus('Verification email resent.');
-      }
-    } catch {
+    const result = await resendSignupVerification({ email });
+    if (!result.ok) {
       setResendStatus('Could not resend email.');
+    } else {
+      setResendStatus('Verification email resent.');
     }
   }, [email, navigation]);
 

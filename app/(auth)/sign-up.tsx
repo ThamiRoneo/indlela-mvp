@@ -2,7 +2,7 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, TouchableOpacity, KeyboardAvoidingView, ScrollView, Platform, StyleSheet } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { ArrowLeft, Check } from 'lucide-react-native';
-import { supabase } from '../../lib/supabase';
+import { signUp as signUpCommand } from '../../lib/api/auth';
 import { messages } from '../../lib/messages';
 import { isValidPassword } from '../../lib/rules/password';
 import { tokens } from '../../theme/tokens';
@@ -44,16 +44,9 @@ export default function SignUp({ navigation }: SignUpProps = {}) {
     if (!isFormValid()) return;
     setLoading(true);
     try {
-      const { error: signUpError } = await supabase.auth.signUp({ email, password });
-      if (signUpError) {
-        if (
-          signUpError.message.includes('already registered') ||
-          signUpError.message.includes('User already registered')
-        ) {
-          setError(messages.auth.duplicateEmail);
-        } else {
-          setError(messages.auth.noConnection);
-        }
+      const result = await signUpCommand({ email, password });
+      if (!result.ok) {
+        setError(result.message);
         setLoading(false);
         return;
       }
