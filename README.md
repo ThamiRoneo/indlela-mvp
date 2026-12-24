@@ -190,7 +190,8 @@ Notes:
 
 ## Offline behavior
 
-- Fares and jobs are cached locally (AsyncStorage) and can be shown when offline.
+- Fares, jobs, recent activity, and fare alerts are cached locally (AsyncStorage) and can be shown when offline when a fresh cache exists.
+- When offline with no cache, fares/activity/alerts show an explicit no-cache offline message; jobs show the offline cached/no-cache state exposed by the feed.
 - Stale fares are flagged.
 - Fare reporting is **disabled while offline** (the app shows an offline/no-connection message and does not queue reports).
 
