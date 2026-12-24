@@ -58,6 +58,9 @@ export const messages = {
     filterAffordable: 'Affordable',
     filterHighNetGain: 'High net gain',
     sortedByNetGain: 'Jobs sorted by net gain',
+    applicationValidationError: 'Please complete all fields with a valid email.',
+    applicationNotFound: "This job isn't available anymore.",
+    applicationLoadError: "Couldn't load this job. Try again.",
   },
   profile: {
     loadError: "Couldn't load profile. Try again.",

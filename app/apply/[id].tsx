@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
-import NetInfo from '@react-native-community/netinfo';
 import {
   CheckCircle2,
   Info,
@@ -10,14 +9,15 @@ import {
   Building2,
   ShieldAlert,
 } from 'lucide-react-native';
-import { supabase } from '../../lib/supabase';
-import { submitApplication } from '../../lib/api/jobs';
+import { loadApplicationContext, submitApplication, type ApplicationJobSummary } from '../../lib/api/applications';
 import { messages } from '../../lib/messages';
 import { tokens } from '../../theme/tokens';
 import { Button } from '../../components/Button';
 import { TextInput } from '../../components/TextInput';
 import { TopAppBar } from '../../components/TopAppBar';
 import { Banner } from '../../components/Banner';
+import { Spinner } from '../../components/Spinner';
+import { EmptyState } from '../../components/EmptyState';
 
 type ApplicationFlowProps = {
   jobId?: string;
@@ -27,76 +27,103 @@ type ApplicationFlowProps = {
   };
 };
 
-type JobSummary = {
-  title?: string;
-  company?: string;
-  wage_zar?: number;
-};
+type SubmitErrorState = { reason: string; message: string } | null;
 
 export default function ApplicationFlow({ jobId: jobIdProp, navigation }: ApplicationFlowProps) {
-  const [job, setJob] = useState<JobSummary | null>(null);
+  const [job, setJob] = useState<ApplicationJobSummary | null>(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [contextLoading, setContextLoading] = useState(true);
+  const [loadError, setLoadError] = useState<{ reason: string; message: string } | null>(null);
+  const [submitError, setSubmitError] = useState<SubmitErrorState>(null);
   const [offline, setOffline] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const [success, setSuccess] = useState<{ job: ApplicationJobSummary; applicantName: string } | null>(null);
 
-  useEffect(() => {
-    let mounted = true;
-    NetInfo.fetch().then((state: { isConnected: boolean | null }) => {
-      if (mounted && !state.isConnected) {
-        setOffline(true);
-      }
-    });
-    return () => { mounted = false; };
-  }, []);
+  const goBack = () => navigation?.goBack?.() || navigation?.navigate?.('index');
 
-  useEffect(() => {
-    if (jobIdProp) {
-      supabase
-        .from('jobs')
-        .select('title, company, wage_zar')
-        .eq('id', jobIdProp)
-        .single()
-        .then(({ data }) => {
-          if (data) setJob(data);
-        });
+  const load = useCallback(async () => {
+    if (!jobIdProp) {
+      setContextLoading(false);
+      setLoadError({ reason: 'load_error', message: messages.jobs.applicationLoadError });
+      return;
     }
+    setContextLoading(true);
+    setLoadError(null);
+    const result = await loadApplicationContext(jobIdProp);
+    if (!result.ok) {
+      setJob(null);
+      setOffline(result.reason === 'offline');
+      setLoadError({ reason: result.reason, message: result.message });
+      setContextLoading(false);
+      return;
+    }
+    setJob(result.job);
+    setOffline(false);
+    setLoadError(null);
+    setContextLoading(false);
   }, [jobIdProp]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
 
   const handleSubmit = useCallback(async () => {
     if (!jobIdProp) return;
-    setError(null);
-    setSuccess(false);
+    setSubmitError(null);
     setLoading(true);
-    const connected = await NetInfo.fetch();
-    if (!connected.isConnected) {
-      setOffline(true);
-      setLoading(false);
+    const result = await submitApplication({ jobId: jobIdProp, name, phone, email });
+    setLoading(false);
+    if (!result.ok) {
+      setOffline(result.reason === 'offline');
+      setSubmitError({ reason: result.reason, message: result.message });
       return;
     }
     setOffline(false);
-    const { error: submitError } = await submitApplication(jobIdProp, name, phone, email);
-    setLoading(false);
-    if (submitError) {
-      setError(submitError);
-      return;
-    }
-    setSuccess(true);
+    setSuccess({ job: result.job, applicantName: result.application.name });
   }, [jobIdProp, name, phone, email]);
 
-  const jobTitle = job?.title || 'Retail Assistant';
-  const companyName = job?.company || 'Shoprite Rustenburg';
-  const wageDisplay = job?.wage_zar ? `R${job.wage_zar}/day` : 'R150/day';
+  const title = job ? `Apply for ${job.title}` : 'Apply';
+
+  if (contextLoading) {
+    return (
+      <View style={styles.container}>
+        <TopAppBar title="Apply" onBack={goBack} />
+        <View style={styles.loadingContainer}>
+          <Spinner size="large" />
+          <Text style={styles.loadingText}>Loading application...</Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (loadError && loadError.reason !== 'offline') {
+    return (
+      <View style={styles.container}>
+        <TopAppBar title="Apply" onBack={goBack} />
+        <EmptyState
+          icon={
+            <View style={styles.errorIconBadge}>
+              <AlertCircle size={24} color="#ea4335" strokeWidth={2} />
+            </View>
+          }
+          text={loadError.message}
+          actionLabel="Retry"
+          onAction={load}
+        />
+      </View>
+    );
+  }
 
   if (success) {
+    const wageDisplay = success.job.wage_zar != null ? `R${success.job.wage_zar}/day` : messages.jobs.wageUnknown;
     return (
       <View style={styles.container}>
         <TopAppBar
-          title={`Apply for ${jobTitle}`}
-          onBack={() => navigation?.goBack?.() || navigation?.navigate?.('index')}
+          title={`Apply for ${success.job.title}`}
+          onBack={goBack}
           actionLabel="✓"
         />
         <ScrollView style={styles.scroll} contentContainerStyle={styles.successContent}>
@@ -112,17 +139,17 @@ export default function ApplicationFlow({ jobId: jobIdProp, navigation }: Applic
 
           <Text style={styles.successTitle}>{messages.jobs.submitSuccess}</Text>
           <Text style={styles.successSubtext}>
-            Your profile has been forwarded to {companyName} along with your commute cost estimate.
+            Your profile has been forwarded to {success.job.company ?? 'the employer'} along with your commute cost estimate.
           </Text>
 
           <View style={styles.summaryCard}>
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Position</Text>
-              <Text style={styles.summaryValue}>{jobTitle}</Text>
+              <Text style={styles.summaryValue}>{success.job.title}</Text>
             </View>
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Employer</Text>
-              <Text style={styles.summaryValue}>{companyName}</Text>
+              <Text style={styles.summaryValue}>{success.job.company ?? '—'}</Text>
             </View>
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Wage Rate</Text>
@@ -130,7 +157,7 @@ export default function ApplicationFlow({ jobId: jobIdProp, navigation }: Applic
             </View>
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Applicant</Text>
-              <Text style={styles.summaryValue}>{name || 'Lerato Mokoena'}</Text>
+              <Text style={styles.summaryValue}>{success.applicantName}</Text>
             </View>
           </View>
 
@@ -141,10 +168,7 @@ export default function ApplicationFlow({ jobId: jobIdProp, navigation }: Applic
             </Text>
           </View>
 
-          <Button
-            variant="primary"
-            onPress={() => navigation?.goBack?.() || navigation?.navigate?.('index')}
-          >
+          <Button variant="primary" onPress={goBack}>
             <View style={styles.buttonContentRow}>
               <ArrowLeft size={16} color="#ffffff" strokeWidth={2} style={{ marginRight: 6 }} />
               <Text style={styles.buttonText}>Back to Job Details (S8)</Text>
@@ -155,12 +179,13 @@ export default function ApplicationFlow({ jobId: jobIdProp, navigation }: Applic
     );
   }
 
+  const jobTitle = job?.title ?? 'Job';
+  const companyName = job?.company ?? 'Employer';
+  const wageDisplay = job?.wage_zar != null ? `R${job.wage_zar}/day` : messages.jobs.wageUnknown;
+
   return (
     <View style={styles.container}>
-      <TopAppBar
-        title={`Apply for ${jobTitle}`}
-        onBack={() => navigation?.goBack?.() || navigation?.navigate?.('index')}
-      />
+      <TopAppBar title={title} onBack={goBack} />
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {offline && (
@@ -173,26 +198,27 @@ export default function ApplicationFlow({ jobId: jobIdProp, navigation }: Applic
           </Banner>
         )}
 
-        {error && (
+        {submitError && !offline && (
           <Banner
             variant="error"
             icon={<AlertCircle size={18} color="#ea4335" strokeWidth={2} />}
-            title={messages.jobs.submitError}
+            title={submitError.message}
           >
-            Application payload timed out. Your information has been preserved.
+            {submitError.reason === 'submit_error' ? 'Application payload timed out. Your information has been preserved.' : undefined}
           </Banner>
         )}
 
-        {/* Position Selected Card */}
-        <View style={styles.positionCard}>
-          <Building2 size={20} color="#1a73e8" strokeWidth={2} style={styles.positionIcon} />
-          <View style={styles.positionTextWrap}>
-            <Text style={styles.positionTag}>POSITION SELECTED</Text>
-            <Text style={styles.positionTitle}>
-              {companyName} — {wageDisplay}
-            </Text>
+        {job && (
+          <View style={styles.positionCard}>
+            <Building2 size={20} color="#1a73e8" strokeWidth={2} style={styles.positionIcon} />
+            <View style={styles.positionTextWrap}>
+              <Text style={styles.positionTag}>POSITION SELECTED</Text>
+              <Text style={styles.positionTitle}>
+                {companyName} — {wageDisplay}
+              </Text>
+            </View>
           </View>
-        </View>
+        )}
 
         <Text style={styles.instructions}>
           Complete your contact details below to send your application directly to the hiring manager.
@@ -203,7 +229,7 @@ export default function ApplicationFlow({ jobId: jobIdProp, navigation }: Applic
           <TextInput
             value={name}
             onChangeText={setName}
-            placeholder="Lerato Mokoena"
+            placeholder="Full name"
             editable={!loading && !offline}
           />
 
@@ -211,7 +237,7 @@ export default function ApplicationFlow({ jobId: jobIdProp, navigation }: Applic
           <TextInput
             value={phone}
             onChangeText={setPhone}
-            placeholder="071 234 5678"
+            placeholder="Phone number"
             editable={!loading && !offline}
           />
 
@@ -219,11 +245,10 @@ export default function ApplicationFlow({ jobId: jobIdProp, navigation }: Applic
           <TextInput
             value={email}
             onChangeText={setEmail}
-            placeholder="lerato.mokoena@gmail.com"
+            placeholder="Email address"
             editable={!loading && !offline}
           />
 
-          {/* Commute route attachment note */}
           <View style={styles.commuteNoticeCard}>
             <ShieldAlert size={16} color="#b06000" strokeWidth={2} style={styles.commuteNoticeIcon} />
             <Text style={styles.commuteNoticeText}>
@@ -233,11 +258,11 @@ export default function ApplicationFlow({ jobId: jobIdProp, navigation }: Applic
 
           <Button
             variant="primary"
-            disabled={loading || offline}
+            disabled={loading || offline || !job}
             loading={loading}
             onPress={handleSubmit}
           >
-            {loading ? 'Submitting application...' : error ? 'Retry' : 'Apply'}
+            {loading ? 'Submitting application...' : submitError?.reason === 'submit_error' ? 'Retry' : 'Apply'}
           </Button>
         </View>
       </ScrollView>
@@ -250,6 +275,9 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   content: { padding: tokens.space.md, paddingBottom: 40 },
   successContent: { padding: tokens.space.md, paddingBottom: 40, alignItems: 'center' },
+  loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: tokens.space.lg },
+  loadingText: { marginTop: tokens.space.sm, color: tokens.color.textSecondary },
+  errorIconBadge: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fce8e6', alignItems: 'center', justifyContent: 'center' },
   instructions: {
     fontSize: tokens.font.caption.size,
     color: tokens.color.textSecondary,
@@ -266,7 +294,7 @@ const styles = StyleSheet.create({
     padding: tokens.space.sm,
     marginVertical: tokens.space.xs,
   },
-  positionIcon: { fontSize: 20, marginRight: 10 },
+  positionIcon: { marginRight: 10 },
   positionTextWrap: { flex: 1 },
   positionTag: { fontSize: 10, fontWeight: '700', color: '#174ea6', marginBottom: 2 },
   positionTitle: { fontSize: tokens.font.body.size, fontWeight: '700', color: tokens.color.text },
@@ -288,7 +316,7 @@ const styles = StyleSheet.create({
     padding: 10,
     marginVertical: tokens.space.sm,
   },
-  commuteNoticeIcon: { fontSize: 16, marginRight: 8 },
+  commuteNoticeIcon: { marginRight: 8 },
   commuteNoticeText: {
     fontSize: 12,
     color: tokens.color.textSecondary,
@@ -306,7 +334,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#ceead6',
   },
-  successCheckmark: { fontSize: 32, color: '#137333', fontWeight: '700' },
   dispatchedPill: {
     paddingHorizontal: 10,
     paddingVertical: 3,

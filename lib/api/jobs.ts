@@ -309,19 +309,3 @@ export async function viewJobDetails(jobId: string): Promise<{ data: JobFeedItem
   if (!result.ok) return { data: null, error: result.message };
   return { data: result.job, error: null };
 }
-
-export async function submitApplication(
-  jobId: string,
-  name: string,
-  phone: string,
-  email: string,
-): Promise<{ error: string | null }> {
-  const { error } = await supabase.from('applications').insert({
-    job_listing_id: jobId,
-    name,
-    phone,
-    email,
-  });
-  if (error) return { error: messages.jobs.submitError };
-  return { error: null };
-}
