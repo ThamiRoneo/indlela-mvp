@@ -1,8 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, FlatList, StyleSheet, TextInput } from 'react-native';
-import NetInfo from '@react-native-community/netinfo';
-import * as Location from 'expo-location';
-import { supabase } from '../lib/supabase';
 import { messages } from '../lib/messages';
 import { tokens } from '../theme/tokens';
 import { Button } from '../components/Button';
@@ -10,6 +7,7 @@ import { ListItem } from '../components/ListItem';
 import { EmptyState } from '../components/EmptyState';
 import { TopAppBar } from '../components/TopAppBar';
 import { Spinner } from '../components/Spinner';
+import { listRanks, resolveNearestRank, setNearestRank, type Rank } from '../lib/api/commuteProfile';
 
 type SetNearestRankProps = {
   navigation?: { navigate: (screen: string) => void };
@@ -17,7 +15,7 @@ type SetNearestRankProps = {
 };
 
 export default function SetNearestRank({ navigation, onBack }: SetNearestRankProps = {}) {
-  const [ranks, setRanks] = useState<{ id: string; name: string }[]>([]);
+  const [ranks, setRanks] = useState<Rank[]>([]);
   const [selectedRankId, setSelectedRankId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -26,116 +24,42 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
   const [locationLoading, setLocationLoading] = useState(false);
   const [locationMessage, setLocationMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    const loadInitial = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const state = await NetInfo.fetch();
-        if (!state.isConnected) {
-          setOffline(true);
-          setLoading(false);
-          return;
-        }
-        const { data, error: ranksError } = await supabase.from('ranks').select('id, name').order('name');
-        if (ranksError) throw ranksError;
-        setRanks(data || []);
-      } catch {
-        setError(messages.rank.loadError);
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadInitial();
-  }, []);
-
-  const loadRanks = useCallback(async () => {
-    await Promise.resolve();
+  const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-    try {
-      const state = await NetInfo.fetch();
-      if (!state.isConnected) {
-        setOffline(true);
-        setLoading(false);
-        return;
-      }
-      const { data, error: ranksError } = await supabase.from('ranks').select('id, name').order('name');
-      if (ranksError) throw ranksError;
-      setRanks(data || []);
-    } catch {
-      setError(messages.rank.loadError);
-    } finally {
+    setOffline(false);
+    const result = await listRanks();
+    if (!result.ok) {
+      if (result.reason === 'offline') setOffline(true);
+      else setError(result.message);
       setLoading(false);
+      return;
     }
+    setRanks(result.ranks);
+    setLoading(false);
   }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
 
   const useMyLocation = useCallback(async () => {
     setLocationLoading(true);
     setLocationMessage(null);
-
-    const johannesburgFallback = ranks.find((rank) =>
-      /johannesburg/i.test(rank.name),
-    );
-
-    try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (permission.status !== 'granted') {
-        if (johannesburgFallback) {
-          setSelectedRankId(johannesburgFallback.id);
-          setLocationMessage(`Location unavailable. Using the Johannesburg demo rank: ${johannesburgFallback.name}`);
-        } else {
-          setLocationMessage(messages.rank.locationPermissionDenied);
-        }
-        return;
-      }
-
-      const position = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-      const { data, error: nearestRankError } = await supabase.functions.invoke('nearest-rank', {
-        body: { lat: position.coords.latitude, lon: position.coords.longitude },
-      });
-      if (nearestRankError) throw nearestRankError;
-
-      const matchedRank = ranks.find((rank) => rank.id === data?.nearest_rank_id);
-      if (!matchedRank) {
-        if (johannesburgFallback) {
-          setSelectedRankId(johannesburgFallback.id);
-          setLocationMessage(`No nearby rank matched. Using the Johannesburg demo rank: ${johannesburgFallback.name}`);
-        } else {
-          setLocationMessage(messages.rank.locationNoRank);
-        }
-        return;
-      }
-
-      setSelectedRankId(matchedRank.id);
-      setLocationMessage(messages.rank.locationSelected(matchedRank.name));
-    } catch {
-      if (johannesburgFallback) {
-        setSelectedRankId(johannesburgFallback.id);
-        setLocationMessage(`Location discovery unavailable. Using the Johannesburg demo rank: ${johannesburgFallback.name}`);
-      } else {
-        setLocationMessage(messages.rank.locationError);
-      }
-    } finally {
-      setLocationLoading(false);
-    }
+    const result = await resolveNearestRank(ranks);
+    if (result.rank) setSelectedRankId(result.rank.id);
+    setLocationMessage(result.message);
+    setLocationLoading(false);
   }, [ranks]);
 
   const handleConfirm = useCallback(async () => {
     if (!selectedRankId) return;
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-    const { error: updateError } = await supabase
-      .from('users')
-      .update({ nearest_rank_id: selectedRankId, username })
-      .eq('id', user.id);
-    if (updateError) {
-      setError(messages.rank.loadError);
+    const result = await setNearestRank(selectedRankId, username);
+    if (!result.ok) {
+      setError(result.message);
       return;
     }
-    // Refresh profile state after onboarding update, then navigate home
     void navigation?.navigate('/(tabs)/index');
   }, [selectedRankId, username, navigation]);
 
@@ -157,7 +81,7 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
         <Text style={styles.instructions}>
           Choose the taxi rank closest to you or use your location to find a nearby rank.
         </Text>
-        <EmptyState text={messages.rank.offline} actionLabel="Retry" onAction={loadRanks} />
+        <EmptyState text={messages.rank.offline} actionLabel="Retry" onAction={load} />
       </View>
     );
   }
@@ -169,7 +93,7 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
         <Text style={styles.instructions}>
           Choose the taxi rank closest to you or use your location to find a nearby rank.
         </Text>
-        <EmptyState text={error} actionLabel="Retry" onAction={loadRanks} />
+        <EmptyState text={error} actionLabel="Retry" onAction={load} />
       </View>
     );
   }
@@ -181,7 +105,7 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
         <Text style={styles.instructions}>
           Choose the taxi rank closest to you or use your location to find a nearby rank.
         </Text>
-        <EmptyState text={messages.rank.empty} actionLabel="Retry" onAction={loadRanks} />
+        <EmptyState text={messages.rank.empty} actionLabel="Retry" onAction={load} />
       </View>
     );
   }
@@ -192,11 +116,7 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
       <Text style={styles.instructions}>
         Choose the taxi rank closest to you so we can show fares from your rank.
       </Text>
-      {username && (
-        <Text style={styles.usernameDisplay}>
-          Username: {username}
-        </Text>
-      )}
+      {username && <Text style={styles.usernameDisplay}>Username: {username}</Text>}
       <TextInput
         style={styles.usernameInput}
         placeholder="Enter your username"
@@ -231,11 +151,7 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
         {locationMessage && <Text style={styles.locationMessage}>{locationMessage}</Text>}
       </View>
       <View style={styles.confirmContainer}>
-        <Button
-          variant="primary"
-          disabled={!selectedRankId || loading}
-          onPress={handleConfirm}
-        >
+        <Button variant="primary" disabled={!selectedRankId || loading} onPress={handleConfirm}>
           Confirm
         </Button>
       </View>
@@ -246,54 +162,14 @@ export default function SetNearestRank({ navigation, onBack }: SetNearestRankPro
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: tokens.color.background, paddingHorizontal: tokens.space.md, paddingTop: tokens.space.md },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  instructions: {
-    fontSize: tokens.font.body.size,
-    lineHeight: 20,
-    color: tokens.color.textSecondary,
-    marginBottom: tokens.space.md,
-    paddingHorizontal: tokens.space.xs,
-  },
-  offlineBanner: {
-    padding: tokens.space.md,
-    backgroundColor: '#fce8e6',
-    borderRadius: 8,
-    marginBottom: tokens.space.md,
-  },
-  offlineText: {
-    fontSize: tokens.font.body.size,
-    color: tokens.color.error,
-  },
-  listContent: {
-    paddingBottom: tokens.space.md,
-  },
-  usernameDisplay: {
-    fontSize: tokens.font.body.size,
-    color: tokens.color.text,
-    marginBottom: tokens.space.sm,
-  },
-  usernameInput: {
-    height: tokens.size.touchMin,
-    borderColor: tokens.color.border,
-    borderWidth: 1,
-    borderRadius: 4,
-    paddingHorizontal: tokens.space.sm,
-    marginBottom: tokens.space.md,
-    width: '100%',
-  },
-  locationContainer: {
-    gap: tokens.space.xs,
-    paddingTop: tokens.space.sm,
-  },
-  locationPrivacy: {
-    fontSize: tokens.font.caption.size,
-    color: tokens.color.textSecondary,
-  },
-  locationMessage: {
-    fontSize: tokens.font.caption.size,
-    color: tokens.color.text,
-  },
-  confirmContainer: {
-    paddingVertical: tokens.space.md,
-    paddingBottom: tokens.space.xl,
-  },
+  instructions: { fontSize: tokens.font.body.size, lineHeight: 20, color: tokens.color.textSecondary, marginBottom: tokens.space.md, paddingHorizontal: tokens.space.xs },
+  offlineBanner: { padding: tokens.space.md, backgroundColor: '#fce8e6', borderRadius: 8, marginBottom: tokens.space.md },
+  offlineText: { fontSize: tokens.font.body.size, color: tokens.color.error, fontWeight: '600' },
+  listContent: { paddingBottom: tokens.space.xl },
+  usernameDisplay: { marginBottom: tokens.space.sm, color: tokens.color.textSecondary },
+  usernameInput: { minHeight: tokens.size.touchMin, borderWidth: 1, borderColor: tokens.color.border, borderRadius: 4, paddingHorizontal: tokens.space.sm, paddingVertical: 10, marginBottom: tokens.space.md, width: '100%' },
+  locationContainer: { paddingVertical: tokens.space.sm },
+  locationPrivacy: { marginTop: 8, fontSize: 12, color: tokens.color.textSecondary },
+  locationMessage: { marginTop: 8, fontSize: 13, color: tokens.color.text },
+  confirmContainer: { paddingVertical: tokens.space.md },
 });
