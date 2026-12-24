@@ -1,22 +1,15 @@
 import renderer, { act } from 'react-test-renderer';
 import React from 'react';
 import { Banner } from '../../components/Banner';
-import { TouchableOpacity } from '../../tests/mocks/react-native';
-import NetInfo from '@react-native-community/netinfo';
 import { messages } from '../../lib/messages';
 
-jest.mock('../../lib/supabase', () => {
-  const { SupabaseClient } = jest.requireMock('../../tests/mocks/supabase');
-  return { supabase: SupabaseClient };
-});
 jest.mock('../../lib/api/activity', () => {
   const m = jest.requireMock('../../tests/mocks/activity-api');
-  return { viewActivity: m.viewActivity, viewAlerts: m.viewAlerts };
+  return { listRecentActivity: m.listRecentActivity, listFareAlerts: m.listFareAlerts };
 });
 
 import Alerts from '../../app/(tabs)/alerts';
-import { supabase } from '../../lib/supabase';
-import { viewAlerts } from '../../lib/api/activity';
+import { listFareAlerts } from '../../lib/api/activity';
 
 const mount = (element: React.ReactElement) => {
   let tree: any;
@@ -40,24 +33,10 @@ describe('T-BR7-1 Fuel-aware alert banner', () => {
   });
 });
 
-const chainQuery = (resolved: any) => {
-  const chain: any = {
-    select: jest.fn(),
-    eq: jest.fn(),
-    single: jest.fn().mockResolvedValue(resolved),
-  };
-  chain.select.mockReturnValue(chain);
-  chain.eq.mockReturnValue(chain);
-  return chain;
-};
-
 describe('T-S9 Fare Alerts screen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
-    (supabase.auth.getUser as jest.Mock).mockResolvedValue({ data: { user: { id: 'u1' } } });
-    (viewAlerts as jest.Mock).mockResolvedValue({ data: [], error: null });
-    (supabase.from as jest.Mock).mockReturnValue(chainQuery({ data: null, error: null }));
+    (listFareAlerts as jest.Mock).mockResolvedValue({ ok: true, items: [], source: 'live' });
   });
 
   it('T-S9-1: empty → "No fare alerts. Your routes are stable."', async () => {
@@ -67,34 +46,37 @@ describe('T-S9 Fare Alerts screen', () => {
   });
 
   it('T-S9-1: list shows alert descriptions', async () => {
-    (viewAlerts as jest.Mock).mockResolvedValue({
-      data: [
+    (listFareAlerts as jest.Mock).mockResolvedValue({
+      ok: true,
+      source: 'live',
+      items: [
         { id: 'al1', type: 'alert_received', description: 'Fares may increase soon. Check updated fares for your rank.', created_at: new Date().toISOString() },
       ],
-      error: null,
     });
 
     const tree = mount(<Alerts />);
     await flush();
 
-    expect(toJson(tree)).toContain('Fares may increase soon. Check updated fares for your rank.');
+    const json = toJson(tree);
+    expect(json).toContain('Fares may increase soon. Check updated fares for your rank.');
+    expect(json).not.toContain('Rustenburg ⮞ Johannesburg Park Station');
   });
 
   it('T-S9-2: loading shows spinner', async () => {
     let resolve: any;
     const pending = new Promise((r) => { resolve = r; });
-    (viewAlerts as jest.Mock).mockReturnValue(pending);
+    (listFareAlerts as jest.Mock).mockReturnValue(pending);
 
     const tree = mount(<Alerts />);
     expect(toJson(tree)).toContain('Loading alerts...');
 
-    resolve({ data: [], error: null });
+    resolve({ ok: true, items: [], source: 'live' });
     await flush();
     expect(toJson(tree)).toContain(messages.alerts.empty);
   });
 
   it('T-S9-2: error shows "Could not load alerts" + Retry', async () => {
-    (viewAlerts as jest.Mock).mockResolvedValue({ data: null, error: messages.alerts.loadError });
+    (listFareAlerts as jest.Mock).mockResolvedValue({ ok: false, reason: 'load_error', message: messages.alerts.loadError });
 
     const tree = mount(<Alerts />);
     await flush();
@@ -103,12 +85,30 @@ describe('T-S9 Fare Alerts screen', () => {
     expect(toJson(tree)).toContain('Retry');
   });
 
-  it('T-S9-2: offline → "Offline - showing cached alerts"', async () => {
-    (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({ isConnected: false });
+  it('T-S9-2: offline with warm cache shows cached items + cached banner', async () => {
+    (listFareAlerts as jest.Mock).mockResolvedValue({
+      ok: true,
+      source: 'cache',
+      items: [{ id: 'al1', type: 'alert_received', description: 'Cached alert.', created_at: new Date().toISOString() }],
+    });
 
     const tree = mount(<Alerts />);
     await flush();
 
-    expect(toJson(tree)).toContain(messages.alerts.offlineCached);
+    const json = toJson(tree);
+    expect(json).toContain(messages.alerts.offlineCached);
+    expect(json).toContain('Cached alert.');
+  });
+
+  it('T-S9-2: offline without cache shows offline-no-cache state', async () => {
+    (listFareAlerts as jest.Mock).mockResolvedValue({ ok: false, reason: 'offline_no_cache', message: messages.alerts.offlineNoCache });
+
+    const tree = mount(<Alerts />);
+    await flush();
+
+    const json = toJson(tree);
+    expect(json).toContain(messages.alerts.offlineNoCache);
+    expect(json).toContain('Retry');
+    expect(json).not.toContain(messages.alerts.offlineCached);
   });
 });
