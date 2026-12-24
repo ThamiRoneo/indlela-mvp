@@ -317,14 +317,3 @@ export async function submitApplication(
   if (error) return { error: messages.jobs.submitError };
   return { error: null };
 }
-
-export async function cacheJobs(jobs: JobFeedItem[]): Promise<void> {
-  await prodCache.write({ jobs, cachedAt: Date.now() });
-}
-
-export async function getCachedJobs(): Promise<JobFeedItem[] | null> {
-  const cached = await prodCache.read();
-  if (!cached) return null;
-  if (!isFresh(cached.cachedAt, Date.now())) return null;
-  return cached.jobs;
-}

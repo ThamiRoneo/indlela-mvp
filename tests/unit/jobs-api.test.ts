@@ -132,4 +132,16 @@ describe('JobFeed module (loadJobFeed)', () => {
     const result = await feed.loadJobFeed();
     expect(result).toEqual({ ok: false, reason: 'unauthenticated', message: expect.any(String) });
   });
+
+  it('loadJob returns cached job with provenance when offline', async () => {
+    const feed = createJobFeed({
+      repo: makeJobsRepo(),
+      cache: makeCache({ jobs: [{ id: 'j1', title: 'Cached', company: 'C', wage_zar: 100, location: 'X', description: null, source_url: null, rank_id: null, route_id: null, transportCost: 20, netGain: 80, demoTransportEstimate: false }], cachedAt: new Date('2026-02-28T00:00:00Z').getTime() }),
+      now: fixedNow,
+      isOnline: async () => false,
+    });
+
+    const result = await feed.loadJob('j1');
+    expect(result).toEqual({ ok: true, source: 'cache', job: expect.objectContaining({ id: 'j1', netGain: 80 }) });
+  });
 });

@@ -3,6 +3,7 @@ import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native
 import { router } from 'expo-router';
 import { AlertCircle, SlidersHorizontal, Briefcase, Search, WifiOff } from 'lucide-react-native';
 import { loadJobFeed, type JobFeedItem } from '../../lib/api/jobs';
+import { isAffordable } from '../../lib/rules/netgain';
 import { messages } from '../../lib/messages';
 import { tokens } from '../../theme/tokens';
 import { Card } from '../../components/Card';
@@ -79,13 +80,8 @@ export default function HomeFeed({ navigation }: HomeFeedProps = {}) {
     );
   }
 
-  const isAffordable = (job: JobFeedItem) =>
-    job.netGain != null &&
-    job.netGain >= 0 &&
-    (budget == null || (job.transportCost ?? 0) <= budget);
-
   const displayJobs = jobs.filter((job) => {
-    if ((affordableOnly || chipFilter === 'affordable') && !isAffordable(job)) return false;
+    if ((affordableOnly || chipFilter === 'affordable') && !isAffordable(job.netGain, job.transportCost, budget)) return false;
     if (chipFilter === 'high' && (job.netGain == null || job.netGain <= 0)) return false;
     return true;
   });
