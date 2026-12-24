@@ -2,10 +2,9 @@ import renderer, { act } from 'react-test-renderer';
 import React from 'react';
 import { TouchableOpacity } from '../../tests/mocks/react-native';
 
-jest.mock('../../lib/supabase', () => {
-  const { SupabaseClient } = jest.requireMock('../../tests/mocks/supabase');
-  return { supabase: SupabaseClient };
-});
+jest.mock('../../lib/api/auth', () => ({
+  resendSignupVerification: jest.fn().mockResolvedValue({ ok: true }),
+}));
 
 import VerifyEmail from '../../app/(auth)/verify-email';
 

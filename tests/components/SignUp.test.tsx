@@ -2,13 +2,12 @@ import renderer, { act } from 'react-test-renderer';
 import React from 'react';
 import { TextInput, TouchableOpacity } from '../../tests/mocks/react-native';
 
-jest.mock('../../lib/supabase', () => {
-  const { SupabaseClient } = jest.requireMock('../../tests/mocks/supabase');
-  return { supabase: SupabaseClient };
-});
+jest.mock('../../lib/api/auth', () => ({
+  signUp: jest.fn(),
+}));
 
 import SignUp from '../../app/(auth)/sign-up';
-import { supabase } from '../../lib/supabase';
+import { signUp } from '../../lib/api/auth';
 import { messages } from '../../lib/messages';
 
 const mount = (element: React.ReactElement) => {
@@ -31,10 +30,7 @@ describe('T-US2 Sign Up', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    (supabase.auth.signUp as jest.Mock).mockResolvedValue({
-      data: { user: { id: 'u1' } },
-      error: null,
-    });
+    (signUp as jest.Mock).mockResolvedValue({ ok: true });
   });
 
   it('T-US2-1: valid form + both boxes ticked → account created → navigate to log-in', async () => {
@@ -60,7 +56,7 @@ describe('T-US2 Sign Up', () => {
     await act(async () => {});
     await act(async () => {});
 
-    expect(supabase.auth.signUp).toHaveBeenCalledWith({
+    expect(signUp).toHaveBeenCalledWith({
       email: 'lerato@example.com',
       password: 'Password1',
     });
@@ -68,9 +64,10 @@ describe('T-US2 Sign Up', () => {
   });
 
   it('T-US2-2: existing email → duplicate message with Log in link', async () => {
-    (supabase.auth.signUp as jest.Mock).mockResolvedValueOnce({
-      data: { user: null },
-      error: { message: 'User already registered' },
+    (signUp as jest.Mock).mockResolvedValueOnce({
+      ok: false,
+      reason: 'email_already_registered',
+      message: messages.auth.duplicateEmail,
     });
 
     const tree = mount(<SignUp navigation={nav as any} />);

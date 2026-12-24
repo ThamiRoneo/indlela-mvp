@@ -3,15 +3,10 @@ import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { isAuthRoute } from '../lib/navigation';
-import { getCommuteContext } from '../lib/api/commuteProfile';
+import { resolvePostAuthDestinationForCurrentUser, type PostAuthDestination } from '../lib/api/auth';
 import { Spinner } from '../components/Spinner';
 import { tokens } from '../theme/tokens';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-
-type Profile = {
-  nearest_rank_id: string | null;
-  username: string | null;
-};
 
 function Redirect({ to }: { to: Href }) {
   const router = useRouter();
@@ -24,7 +19,7 @@ function Redirect({ to }: { to: Href }) {
 export default function RootLayout() {
   const pathname = usePathname();
   const [session, setSession] = useState<Session | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [destination, setDestination] = useState<PostAuthDestination | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
@@ -33,13 +28,10 @@ export default function RootLayout() {
     let mounted = true;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
-    const loadProfile = async (): Promise<Profile | null> => {
-      const result = await getCommuteContext();
+    const loadDestination = async (): Promise<PostAuthDestination> => {
+      const result = await resolvePostAuthDestinationForCurrentUser();
       if (!result.ok) throw new Error(result.message);
-      return {
-        nearest_rank_id: result.context.nearestRank?.id ?? null,
-        username: result.context.username ?? null,
-      };
+      return result.destination;
     };
 
     const init = async () => {
@@ -55,8 +47,8 @@ export default function RootLayout() {
         setSession(sess);
 
         if (sess?.user) {
-          const prof = await loadProfile();
-          if (mounted) setProfile(prof);
+          const dest = await loadDestination();
+          if (mounted) setDestination(dest);
         }
         setError(null);
       } catch (err) {
@@ -75,16 +67,16 @@ export default function RootLayout() {
       if (!mounted) return;
       if (!sess?.user) {
         setSession(null);
-        setProfile(null);
+        setDestination(null);
         return;
       }
 
-      // Set session and profile together so sign-in never briefly redirects a
+      // Set session and destination together so sign-in never briefly redirects a
       // user with a complete profile to the nearest-rank screen.
-      void loadProfile()
-        .then((prof) => {
+      void loadDestination()
+        .then((dest) => {
           if (!mounted) return;
-          setProfile(prof);
+          setDestination(dest);
           setSession(sess);
         })
         .catch((err) => {
@@ -136,7 +128,7 @@ export default function RootLayout() {
     return <Redirect to="/welcome" />;
   }
 
-  if (!profile?.nearest_rank_id || !profile?.username) {
+  if (destination === 'set-nearest-rank') {
     if (isSetRankRoute) return <Slot />;
     return <Redirect to="/set-nearest-rank" />;
   }

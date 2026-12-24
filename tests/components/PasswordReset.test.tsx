@@ -3,13 +3,13 @@ import React from 'react';
 import { TextInput, TouchableOpacity } from '../../tests/mocks/react-native';
 import NetInfo from '@react-native-community/netinfo';
 
-jest.mock('../../lib/supabase', () => {
-  const { SupabaseClient } = jest.requireMock('../../tests/mocks/supabase');
-  return { supabase: SupabaseClient };
-});
+jest.mock('../../lib/api/auth', () => ({
+  requestPasswordReset: jest.fn(),
+  completePasswordReset: jest.fn(),
+}));
 
 import PasswordReset from '../../app/(auth)/forgot-password';
-import { supabase } from '../../lib/supabase';
+import { requestPasswordReset, completePasswordReset } from '../../lib/api/auth';
 import { messages } from '../../lib/messages';
 
 const mount = (element: React.ReactElement) => {
@@ -49,12 +49,13 @@ describe('T-S13 / T-US2-4 Password Reset', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    (supabase.auth.resetPasswordForEmail as jest.Mock).mockResolvedValue({ error: null });
-    (supabase.auth.updateUser as jest.Mock).mockResolvedValue({ error: null });
+    (requestPasswordReset as jest.Mock).mockResolvedValue({ ok: true });
+    (completePasswordReset as jest.Mock).mockResolvedValue({ ok: true });
     (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
   });
 
-  it('T-S13-1: reset form visible, submit with empty email → error message', () => {
+  it('T-S13-1: reset form visible, submit with empty email → error message', async () => {
+    (requestPasswordReset as jest.Mock).mockResolvedValue({ ok: false, reason: 'validation_error', message: messages.passwordReset.submitError });
     const tree = mount(<PasswordReset navigation={nav as any} />);
     expect(findInput(tree, 'Email')).toBeTruthy();
 
@@ -63,6 +64,7 @@ describe('T-S13 / T-US2-4 Password Reset', () => {
     act(() => {
       sendBtn.props.onPress();
     });
+    await flush();
     expect(toJson(tree)).toContain(messages.passwordReset.submitError);
   });
 
@@ -80,6 +82,7 @@ describe('T-S13 / T-US2-4 Password Reset', () => {
     await flush();
     await flush();
 
+    expect(requestPasswordReset).toHaveBeenCalledWith({ email: 'lerato@example.com' });
     expect(toJson(tree)).toContain(messages.passwordReset.success);
 
     const returnBtn = findButton(tree, 'Return to log in') || findTouchables(tree)[0];
@@ -102,6 +105,10 @@ describe('T-S13 / T-US2-4 Password Reset', () => {
   });
 
   it('T-US2-4: set new password from reset link: rules enforced, logged in after', async () => {
+    (completePasswordReset as jest.Mock)
+      .mockResolvedValueOnce({ ok: false, reason: 'validation_error', message: messages.auth.passwordTooShort })
+      .mockResolvedValueOnce({ ok: true });
+
     const tree = mount(<PasswordReset navigation={nav as any} mode="reset" />);
 
     act(() => {
@@ -113,6 +120,7 @@ describe('T-S13 / T-US2-4 Password Reset', () => {
     act(() => {
       submitBtn.props.onPress();
     });
+    await flush();
     expect(toJson(tree)).toContain(messages.auth.passwordTooShort);
 
     act(() => {
@@ -126,7 +134,7 @@ describe('T-S13 / T-US2-4 Password Reset', () => {
     });
     await flush();
     await flush();
-    expect(supabase.auth.updateUser).toHaveBeenCalledWith({ password: 'Password1' });
+    expect(completePasswordReset).toHaveBeenCalledWith({ newPassword: 'Password1', confirmPassword: 'Password1' });
     expect(nav.navigate).toHaveBeenCalledWith('(auth)/log-in');
   });
 });

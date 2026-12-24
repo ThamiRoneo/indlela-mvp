@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, KeyboardAvoidingView, ScrollView, Platfor
 import { router } from 'expo-router';
 import { AlertTriangle, Check } from 'lucide-react-native';
 import { getCommuteContext, updateCommuteProfile } from '../../lib/api/commuteProfile';
-import { supabase } from '../../lib/supabase';
+import { signOut as signOutCommand } from '../../lib/api/auth';
 import { messages } from '../../lib/messages';
 import { tokens } from '../../theme/tokens';
 import { Button } from '../../components/Button';
@@ -67,7 +67,7 @@ export default function ProfileSettings({ navigation }: ProfileSettingsProps = {
     setSuccess(true);
   }, [username, budget]);
 
-  const handleLogout = useCallback(async () => { await supabase.auth.signOut(); }, []);
+  const handleLogout = useCallback(async () => { await signOutCommand(); }, []);
 
   if (loading) {
     return <View style={styles.loadingContainer}><Spinner size="large" /></View>;

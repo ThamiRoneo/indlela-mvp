@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { CheckCircle2, Mail } from 'lucide-react-native';
-import { supabase } from '../../lib/supabase';
+import { resendSignupVerification } from '../../lib/api/auth';
 import { tokens } from '../../theme/tokens';
 import { TopAppBar } from '../../components/TopAppBar';
 import { Button } from '../../components/Button';
@@ -24,11 +24,8 @@ export default function VerifyEmail({ email, navigation }: VerifyEmailProps) {
     setResending(true);
     setResendStatus(null);
     try {
-      const { error } = await supabase.auth.resend({
-        type: 'signup',
-        email,
-      });
-      if (error) {
+      const result = await resendSignupVerification({ email });
+      if (!result.ok) {
         setResendStatus('Could not resend email. Please try again.');
       } else {
         setResendStatus('Verification email resent.');

@@ -16,10 +16,10 @@ jest.mock('../../lib/supabase', () => ({
   supabase: { auth: { getSession: (...args: any[]) => mockGetSession(...args), onAuthStateChange: (cb: any) => { authStateCb = cb; return { data: { subscription: { unsubscribe: mockUnsubscribe } } }; } } },
 }));
 
-jest.mock('../../lib/api/commuteProfile', () => ({ getCommuteContext: jest.fn() }));
+jest.mock('../../lib/api/auth', () => ({ resolvePostAuthDestinationForCurrentUser: jest.fn() }));
 
 import RootLayout from '../../app/_layout';
-import { getCommuteContext } from '../../lib/api/commuteProfile';
+import { resolvePostAuthDestinationForCurrentUser } from '../../lib/api/auth';
 
 const mount = (el: React.ReactElement) => { let tree: any; act(() => { tree = renderer.create(el); }); return tree; };
 const flush = () => act(async () => {});
@@ -33,14 +33,14 @@ describe('RootLayout gating', () => {
   });
 
   it('redirects signed-in user without complete profile to set-nearest-rank', async () => {
-    (getCommuteContext as jest.Mock).mockResolvedValue({ ok: true, context: { userId: 'u1', email: 'a@b.com', username: null, nearestRank: null, weeklyBudget: null } });
+    (resolvePostAuthDestinationForCurrentUser as jest.Mock).mockResolvedValue({ ok: true, destination: 'set-nearest-rank' });
     mount(<RootLayout />);
     await flush(); await flush();
     expect(mockReplace).toHaveBeenCalledWith('/set-nearest-rank');
   });
 
   it('renders app slot when signed-in user has rank and username', async () => {
-    (getCommuteContext as jest.Mock).mockResolvedValue({ ok: true, context: { userId: 'u1', email: 'a@b.com', username: 'lerato', nearestRank: { id: 'r1', name: 'Rank A' }, weeklyBudget: null } });
+    (resolvePostAuthDestinationForCurrentUser as jest.Mock).mockResolvedValue({ ok: true, destination: 'tabs' });
     const tree = mount(<RootLayout />);
     await flush(); await flush();
     expect(mockReplace).not.toHaveBeenCalled();
@@ -48,7 +48,7 @@ describe('RootLayout gating', () => {
   });
 
   it('shows load error (no onboarding redirect) when commute context load fails', async () => {
-    (getCommuteContext as jest.Mock).mockResolvedValue({ ok: false, reason: 'load_error', message: "Couldn't load profile. Try again." });
+    (resolvePostAuthDestinationForCurrentUser as jest.Mock).mockResolvedValue({ ok: false, reason: 'load_error', message: "Couldn't load profile. Try again." });
     const tree = mount(<RootLayout />);
     await flush(); await flush();
     const json = JSON.stringify(tree.toJSON());
@@ -65,7 +65,7 @@ describe('RootLayout gating', () => {
   });
 
   it('shows app load error when commute context is unauthenticated', async () => {
-    (getCommuteContext as jest.Mock).mockResolvedValue({ ok: false, reason: 'unauthenticated', message: 'Please log in again.' });
+    (resolvePostAuthDestinationForCurrentUser as jest.Mock).mockResolvedValue({ ok: false, reason: 'unauthenticated', message: 'Please log in again.' });
     const tree = mount(<RootLayout />);
     await flush(); await flush();
     const json = JSON.stringify(tree.toJSON());

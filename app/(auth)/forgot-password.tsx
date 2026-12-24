@@ -2,9 +2,8 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, TouchableOpacity, KeyboardAvoidingView, ScrollView, Platform, StyleSheet } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { AlertTriangle, Mail, ShieldCheck, ArrowLeft } from 'lucide-react-native';
-import { supabase } from '../../lib/supabase';
+import { requestPasswordReset, completePasswordReset } from '../../lib/api/auth';
 import { messages } from '../../lib/messages';
-import { isValidPassword } from '../../lib/rules/password';
 import { tokens } from '../../theme/tokens';
 import { Button } from '../../components/Button';
 import { TextInput } from '../../components/TextInput';
@@ -34,18 +33,12 @@ export default function PasswordReset({ navigation, mode = 'request' }: Password
 
   const handleReset = useCallback(async () => {
     setError(null);
-    if (!email.trim()) {
-      setError(messages.passwordReset.submitError);
-      return;
-    }
     setLoading(true);
     try {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: 'indlelamvp://reset-password',
-      });
+      const result = await requestPasswordReset({ email });
       setLoading(false);
-      if (resetError) {
-        setError(messages.passwordReset.submitError);
+      if (!result.ok) {
+        setError(result.message);
         return;
       }
       setSuccess(true);
@@ -57,20 +50,12 @@ export default function PasswordReset({ navigation, mode = 'request' }: Password
 
   const handleNewPassword = useCallback(async () => {
     setError(null);
-    if (!isValidPassword(newPassword)) {
-      setError(messages.auth.passwordTooShort);
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
     setLoading(true);
     try {
-      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+      const result = await completePasswordReset({ newPassword, confirmPassword });
       setLoading(false);
-      if (updateError) {
-        setError(messages.passwordReset.submitError);
+      if (!result.ok) {
+        setError(result.message);
         return;
       }
       navigation?.navigate('(auth)/log-in');
@@ -318,6 +303,12 @@ const styles = StyleSheet.create({
   successTitle: { fontSize: tokens.font.body.size, fontWeight: '700', color: '#137333', marginBottom: 4, textAlign: 'center' },
   successDescription: { fontSize: tokens.font.caption.size, color: '#137333', textAlign: 'center', lineHeight: 18 },
   boldText: { fontWeight: '700' },
-  expiryNote: { fontSize: tokens.font.caption.size, color: tokens.color.textSecondary, textAlign: 'center', marginVertical: tokens.space.xs },
-  buttonWrapper: { width: '100%' },
+  expiryNote: {
+    fontSize: tokens.font.caption.size,
+    color: tokens.color.textSecondary,
+    textAlign: 'center',
+    lineHeight: 18,
+    paddingHorizontal: tokens.space.md,
+  },
+  buttonWrapper: { width: '100%', marginTop: tokens.space.sm },
 });
