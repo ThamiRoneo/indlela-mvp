@@ -119,14 +119,31 @@ describe('T-S11 Profile/Settings', () => {
     expect(toJson(tree)).toContain('Rustenburg Taxi Rank');
   });
 
-  it('rejects invalid budget before saving', async () => {
+  it('shows validation error for invalid budget from module', async () => {
+    (updateCommuteProfile as jest.Mock).mockResolvedValue({ ok: false, reason: 'validation_error', message: messages.profile.invalidBudget });
     const tree = mount(<ProfileSettings />); await flush();
     const inputs = findInputs(tree);
     act(() => { inputs[0].props.onChangeText('abc'); });
     const saveButton = findByText(tree, 'Save');
     act(() => { saveButton.props.onPress(); });
-    await flush();
-    expect(updateCommuteProfile).not.toHaveBeenCalled();
+    await flush(); await flush();
+    expect(updateCommuteProfile).toHaveBeenCalledWith({ username: 'lerato', weeklyBudget: Number.NaN });
     expect(toJson(tree)).toContain(messages.profile.invalidBudget);
+  });
+
+  it('shows unauthenticated load error from module', async () => {
+    (getCommuteContext as jest.Mock).mockResolvedValue({ ok: false, reason: 'unauthenticated', message: messages.navigation.loginExpired });
+    const tree = mount(<ProfileSettings />); await flush();
+    expect(toJson(tree)).toContain(messages.navigation.loginExpired);
+  });
+
+  it('shows unauthenticated save error from module', async () => {
+    (updateCommuteProfile as jest.Mock).mockResolvedValue({ ok: false, reason: 'unauthenticated', message: messages.navigation.loginExpired });
+    const tree = mount(<ProfileSettings />); await flush();
+    const inputs = findInputs(tree);
+    act(() => { inputs[0].props.onChangeText('500'); });
+    act(() => { findByText(tree, 'Save').props.onPress(); });
+    await flush(); await flush();
+    expect(toJson(tree)).toContain(messages.navigation.loginExpired);
   });
 });

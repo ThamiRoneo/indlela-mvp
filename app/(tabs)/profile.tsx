@@ -53,10 +53,6 @@ export default function ProfileSettings({ navigation }: ProfileSettingsProps = {
     setError(null);
     setSuccess(false);
     const parsedBudget = budget.trim() ? Number.parseInt(budget.trim(), 10) : undefined;
-    if (parsedBudget !== undefined && (!Number.isFinite(parsedBudget) || parsedBudget < 0)) {
-      setError(messages.profile.invalidBudget);
-      return;
-    }
     setSaving(true);
     const result = await updateCommuteProfile({
       username: username.trim() || undefined,
