@@ -75,4 +75,34 @@ describe('T-US5 / T-S6 Report Fare', () => {
     act(() => { findTouchableByText(tree, 'Submit report').props.onPress(); }); await flush(); await flush();
     expect(toJson(tree)).toContain(messages.fares.reportLimit);
   });
+
+  it('form load offline shows offline state', async () => {
+    (getReportForm as jest.Mock).mockResolvedValueOnce({ ok: false, reason: 'offline', message: messages.fares.offlineSubmit });
+    const tree = mount(<ReportFare />);
+    await flush();
+    expect(toJson(tree)).toContain(messages.fares.offlineSubmit);
+  });
+
+  it('form load error shows retryable error', async () => {
+    (getReportForm as jest.Mock).mockResolvedValueOnce({ ok: false, reason: 'load_error', message: messages.fares.loadError });
+    const tree = mount(<ReportFare />);
+    await flush();
+    const json = toJson(tree);
+    expect(json).toContain(messages.fares.loadError);
+    expect(json).toContain('Retry');
+  });
+
+  it('validation error shows distinct validation state', async () => {
+    (submitReport as jest.Mock).mockResolvedValue({ ok: false, reason: 'validation_error', message: 'bad' });
+    const tree = mount(<ReportFare />);
+    await flush();
+    act(() => { findTouchableByText(tree, 'Rustenburg Taxi Rank').props.onPress(); }); await flush();
+    act(() => { findTouchableByText(tree, 'Johannesburg Park Station').props.onPress(); }); await flush();
+    const input = tree.root.findAllByType(TextInput)[0];
+    act(() => { input.props.onChangeText('0'); }); await flush();
+    act(() => { findTouchableByText(tree, 'Submit report').props.onPress(); }); await flush(); await flush();
+    const json = toJson(tree);
+    expect(json).toContain(messages.fares.validationError);
+    expect(json).not.toContain('Server did not acknowledge');
+  });
 });

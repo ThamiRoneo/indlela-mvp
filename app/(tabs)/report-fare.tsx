@@ -24,12 +24,15 @@ export default function ReportFare({ navigation }: ReportFareProps = {}) {
   const [initialLoading, setInitialLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
   const [success, setSuccess] = useState<{ route: string } | null>(null);
   const [dailyLimit, setDailyLimit] = useState(false);
 
   const loadRanks = useCallback(async () => {
     setInitialLoading(true);
+    setError(null);
+    setOffline(false);
     const result = await getReportForm();
     if (!result.ok) {
       setOffline(result.reason === 'offline');
@@ -42,10 +45,12 @@ export default function ReportFare({ navigation }: ReportFareProps = {}) {
   }, []);
 
   const loadRoutes = useCallback(async (rankId: string) => {
+    setError(null);
+    setOffline(false);
     const result = await getReportForm(rankId);
     if (!result.ok) {
       setOffline(result.reason === 'offline');
-      setError(result.message);
+      setError(result.reason === 'load_error' ? result.message : null);
       return;
     }
     setRoutes(result.routes);
@@ -53,12 +58,13 @@ export default function ReportFare({ navigation }: ReportFareProps = {}) {
 
   const handleSubmit = useCallback(async () => {
     if (!selectedRank || !selectedRoute || !amount) return;
-    setError(null); setDailyLimit(false); setOffline(false); setSubmitting(true);
+    setError(null); setValidationError(null); setDailyLimit(false); setOffline(false); setSubmitting(true);
     const result = await submitReport({ rankId: selectedRank.id, routeId: selectedRoute.id, amountZar: parseInt(amount, 10), routeLabel: selectedRoute.destination });
     setSubmitting(false);
     if (!result.ok) {
       if (result.reason === 'offline') setOffline(true);
       else if (result.reason === 'daily_limit') setDailyLimit(true);
+      else if (result.reason === 'validation_error') setValidationError(messages.fares.validationError);
       else setError(result.message);
       return;
     }
@@ -75,7 +81,13 @@ export default function ReportFare({ navigation }: ReportFareProps = {}) {
       <View style={styles.content}>
         {offline ? <Banner variant="error" icon="🛜" title={messages.fares.offlineSubmit}>Submissions require an active data connection to verify with the commuter network.</Banner> : null}
         {dailyLimit ? <Banner variant="alert" icon="⚠" title={messages.fares.reportLimit}>Daily limit of 5 reports reached to ensure community data integrity (BR3).</Banner> : null}
-        {error ? <Banner variant="error" icon="!" title={error}>Server did not acknowledge your fare submission. Your entries were saved.</Banner> : null}
+        {validationError ? <Banner variant="error" icon="!" title={validationError}>Check the fare amount and try again.</Banner> : null}
+        {error ? (
+          <View>
+            <Banner variant="error" icon="!" title={error}>Could not load or submit right now.</Banner>
+            {!selectedRoute ? <TouchableOpacity onPress={() => { if (!selectedRank) void loadRanks(); else void loadRoutes(selectedRank.id); }} accessibilityRole="button"><Text style={styles.retryText}>Retry</Text></TouchableOpacity> : null}
+          </View>
+        ) : null}
 
         {selectedRank && (
           <View style={styles.rankCard}>
@@ -155,4 +167,5 @@ const styles = StyleSheet.create({
   input: { flex: 1, minHeight: 44, fontSize: 16, color: tokens.color.text },
   buttonWrap: { marginTop: tokens.space.md },
   footer: { marginTop: tokens.space.sm, fontSize: 12, color: tokens.color.textSecondary },
+  retryText: { color: '#1a73e8', fontWeight: '600', marginTop: 8 },
 });

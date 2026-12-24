@@ -102,9 +102,12 @@ export function createFares(deps: FaresDeps) {
   async function getReportForm(rankId?: string): Promise<ReportFormResult> {
     try {
       if (!(await deps.isOnline())) return { ok: false, reason: 'offline', message: messages.fares.offlineSubmit };
+      if (rankId) {
+        const routes = await deps.repo.listRoutes(rankId);
+        return { ok: true, ranks: [], routes };
+      }
       const ranks = await deps.repo.listRanks();
-      const routes = rankId ? await deps.repo.listRoutes(rankId) : [];
-      return { ok: true, ranks, routes };
+      return { ok: true, ranks, routes: [] };
     } catch {
       return { ok: false, reason: 'load_error', message: messages.fares.loadError };
     }
