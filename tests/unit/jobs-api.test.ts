@@ -144,4 +144,26 @@ describe('JobFeed module (loadJobFeed)', () => {
     const result = await feed.loadJob('j1');
     expect(result).toEqual({ ok: true, source: 'cache', job: expect.objectContaining({ id: 'j1', netGain: 80 }) });
   });
+
+  it('loadJob returns not_found when job is missing online', async () => {
+    const feed = createJobFeed({
+      repo: makeJobsRepo({ getJob: async () => null }),
+      cache: makeCache(),
+      now: fixedNow,
+      isOnline: async () => true,
+    });
+    const result = await feed.loadJob('missing');
+    expect(result).toEqual({ ok: false, reason: 'not_found', message: expect.any(String) });
+  });
+
+  it('loadJob returns load_error when offline and no cached job exists', async () => {
+    const feed = createJobFeed({
+      repo: makeJobsRepo(),
+      cache: makeCache(null),
+      now: fixedNow,
+      isOnline: async () => false,
+    });
+    const result = await feed.loadJob('j1');
+    expect(result).toEqual({ ok: false, reason: 'load_error', message: expect.any(String) });
+  });
 });
