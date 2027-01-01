@@ -46,3 +46,9 @@ example
 
 # Local agent notes
 30_AI_Dev/
+
+# Agent/local docs
+AGENTS.md
+docs/adr/
+docs/agents/
+.agents/
