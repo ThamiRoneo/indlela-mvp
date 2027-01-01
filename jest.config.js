@@ -18,6 +18,7 @@ module.exports = {
     '^@react-native-community/netinfo$': '<rootDir>/tests/mocks/netinfo.js',
     '^@supabase/supabase-js$': '<rootDir>/tests/mocks/supabase.js',
     '^lucide-react-native$': '<rootDir>/tests/mocks/lucide-react-native.js',
+    '^react-native-reanimated$': '<rootDir>/tests/mocks/react-native-reanimated.js',
   },
   setupFiles: ['<rootDir>/tests/setup.ts'],
 };

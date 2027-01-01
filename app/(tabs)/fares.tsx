@@ -52,6 +52,7 @@ export default function Fares({ navigation }: FaresProps = {}) {
     setLoading(false);
   }, []);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- async data load triggers state updates after awaits
   useEffect(() => { void load(); }, [load]);
 
   if (loading) {

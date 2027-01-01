@@ -1,8 +1,10 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { tokens } from '../theme/tokens';
+import { Button } from './Button';
 
-type ModalButton = {
+export type ModalButton = {
   label: string;
   onPress: () => void;
   style?: any;
@@ -11,9 +13,9 @@ type ModalButton = {
   disabled?: boolean;
 };
 
-type ModalProps = {
+export type ModalProps = {
   title: string;
-  text: string;
+  text?: string;
   buttons: ModalButton[];
   children?: React.ReactNode;
   icon?: string;
@@ -22,32 +24,33 @@ type ModalProps = {
 
 export const Modal = ({ title, text, buttons, children, icon, reverseButtons = false }: ModalProps) => {
   return (
-    <View style={styles.overlay}>
-      <View style={styles.modal}>
-        {icon && (
+    <Animated.View entering={FadeIn.duration(tokens.motion.durationFast)} style={styles.overlay}>
+      <Animated.View entering={FadeInDown.duration(tokens.motion.duration)} style={styles.modal}>
+        {icon ? (
           <View style={styles.iconCircle}>
             <Text style={styles.iconText}>{icon}</Text>
           </View>
-        )}
+        ) : null}
         <Text style={styles.title}>{title}</Text>
-        <Text style={styles.body}>{text}</Text>
-        {children && <View style={styles.children}>{children}</View>}
+        {text ? <Text style={styles.body}>{text}</Text> : null}
+        {children ? <View style={styles.children}>{children}</View> : null}
         <View style={[styles.buttonContainer, reverseButtons && styles.buttonContainerReverse]}>
           {buttons.map((b, i) => (
-            <TouchableOpacity
-              key={i}
-              onPress={b.disabled ? undefined : b.onPress}
+            <Button
+              key={`${b.label}-${i}`}
+              variant="primary"
+              onPress={b.onPress}
               disabled={b.disabled}
-              style={[styles.button, b.style, b.disabled && styles.buttonDisabled]}
-              accessibilityRole="button"
               accessibilityLabel={b.accessibilityLabel || b.label}
+              style={b.style}
+              textStyle={b.textStyle}
             >
-              <Text style={[styles.buttonText, b.textStyle]}>{b.label}</Text>
-            </TouchableOpacity>
+              {b.label}
+            </Button>
           ))}
         </View>
-      </View>
-    </View>
+      </Animated.View>
+    </Animated.View>
   );
 };
 
@@ -58,73 +61,38 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: tokens.color.bgOverlay,
     justifyContent: 'center',
     alignItems: 'center',
     padding: tokens.space.lg,
     zIndex: 999,
   },
   modal: {
-    width: '100%',
+    backgroundColor: tokens.color.bgPrimary,
+    borderRadius: tokens.radius.xl,
+    padding: tokens.space.lg,
     maxWidth: 360,
-    padding: tokens.space.xl,
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    shadowColor: '#000',
-    shadowOpacity: 0.25,
+    width: '100%',
+    shadowColor: tokens.color.textPrimary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
     shadowRadius: 8,
-    elevation: 8,
+    elevation: 4,
   },
   iconCircle: {
-    width: 48,
-    height: 48,
+    width: tokens.size.touchMin,
+    height: tokens.size.touchMin,
     borderRadius: 24,
-    backgroundColor: '#fce8e6',
+    backgroundColor: tokens.color.bgSecondary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: tokens.space.md,
-  },
-  iconText: {
-    fontSize: 24,
-    color: tokens.color.error,
-  },
-  title: {
-    fontSize: tokens.font.h2.size,
-    fontWeight: '700',
-    color: tokens.color.text,
+    alignSelf: 'flex-start',
     marginBottom: tokens.space.sm,
   },
-  body: {
-    fontSize: tokens.font.body.size,
-    lineHeight: 20,
-    color: tokens.color.textSecondary,
-    marginBottom: tokens.space.lg,
-  },
-  children: {
-    marginVertical: tokens.space.sm,
-  },
-  buttonContainer: {
-    gap: tokens.space.sm,
-  },
-  buttonContainerReverse: {
-    flexDirection: 'column-reverse',
-  },
-  button: {
-    minWidth: tokens.size.touchMin,
-    minHeight: tokens.size.touchMin,
-    padding: 12,
-    borderRadius: 8,
-    backgroundColor: tokens.color.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  buttonDisabled: {
-    opacity: 0.5,
-    backgroundColor: '#bdc1c6',
-  },
-  buttonText: {
-    color: '#ffffff',
-    fontSize: tokens.font.button.size,
-    fontWeight: '500',
-  },
+  iconText: { fontSize: tokens.font.title.size },
+  title: { fontSize: tokens.font.h2.size, lineHeight: tokens.font.h2.lineHeight, fontWeight: '600', color: tokens.color.textPrimary, marginBottom: tokens.space.sm },
+  body: { fontSize: tokens.font.body.size, lineHeight: tokens.font.body.lineHeight, color: tokens.color.textSecondary, marginBottom: tokens.space.md },
+  children: { marginBottom: tokens.space.md },
+  buttonContainer: { flexDirection: 'column', gap: tokens.space.sm },
+  buttonContainerReverse: { flexDirection: 'column-reverse' },
 });

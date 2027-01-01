@@ -68,6 +68,7 @@ export default function ReportFare({ navigation }: ReportFareProps = {}) {
     setSuccess({ route: result.route });
   }, [selectedRank, selectedRoute, amount]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- async data load triggers state updates after awaits
   useEffect(() => { void loadRanks(); }, [loadRanks]);
 
   if (initialLoading) return <View style={styles.loadingContainer}><Spinner size="large" /></View>;

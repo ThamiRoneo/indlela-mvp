@@ -47,6 +47,7 @@ export default function ProfileSettings({ navigation }: ProfileSettingsProps = {
     setLoading(false);
   }, []);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- async data load triggers state updates after awaits
   useEffect(() => { void loadProfile(); }, [loadProfile]);
 
   const handleSave = useCallback(async () => {

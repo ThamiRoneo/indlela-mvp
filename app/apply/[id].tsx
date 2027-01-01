@@ -179,7 +179,6 @@ export default function ApplicationFlow({ jobId: jobIdProp, navigation }: Applic
     );
   }
 
-  const jobTitle = job?.title ?? 'Job';
   const companyName = job?.company ?? 'Employer';
   const wageDisplay = job?.wage_zar != null ? `R${job.wage_zar}/day` : messages.jobs.wageUnknown;
 
